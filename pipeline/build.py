@@ -70,9 +70,60 @@ def normalize(feature, cell, layer):
     return feature
 
 
+def zoom_ranges(policy, config):
+    """The archive's zooms cut where any band starts: what is drawn changes nowhere else."""
+    starts = sorted({config['minzoom']} | {low for runs in policy['spans'].values() for low, _ in runs})
+    return [(low, (starts[i + 1] - 1) if i + 1 < len(starts) else config['maxzoom']) for i, low in enumerate(starts)]
+
+
+def meets(feature, low, high):
+    zooms = feature.get('tippecanoe', {})
+    return zooms.get('minzoom', low) <= high and low <= zooms.get('maxzoom', high)
+
+
+def without_zooms(feature):
+    if 'tippecanoe' not in feature:
+        return feature
+    return {k: v for k, v in feature.items() if k != 'tippecanoe'}
+
+
+def apply_policy(grouped, cells, config):
+    """Clips every layer but M_COVR by the coverage policy (coverage_policy.py),
+    and returns the clipped layers and the policy's record for the manifest."""
+    try:
+        from . import coverage_policy
+    except ImportError:
+        import coverage_policy
+    if not grouped.get('M_COVR'):
+        raise ValueError('The coverage policy needs the M_COVR layer')
+    minzoom, maxzoom = config['minzoom'], config['maxzoom']
+    band_zooms = config.get('band_zooms', {})
+    coverage = coverage_policy.coverages(grouped['M_COVR'])
+    spans = coverage_policy.plan(cells, coverage, minzoom, maxzoom, band_zooms)
+    clipped = {'M_COVR': grouped['M_COVR']}
+    dropped = {}
+    for layer, features in grouped.items():
+        if layer == 'M_COVR':
+            continue
+        clipped[layer] = []
+        for feature in features:
+            kept = coverage_policy.apply(feature, spans[feature['properties']['source_cell']])
+            if not kept:
+                dropped[layer] = dropped.get(layer, 0) + 1
+            clipped[layer].extend(kept)
+    rows = coverage_policy.check(spans, coverage, minzoom, maxzoom)
+    worst = max([max(r['overlap_share'], r['gap_share']) for r in rows] or [0])
+    if worst > 1e-6:
+        raise ValueError(f'The coverage policy overlaps or leaves a gap: {rows}')
+    record = {'band_zooms': band_zooms, 'order': [c['name'] for c in sorted(cells, key=coverage_policy.rank)],
+              'spans': {name: [[low, high] for low, high, _ in runs] for name, runs in spans.items()},
+              'features_dropped': dropped, 'check': rows}
+    return clipped, record
+
+
 def run(config_path, snapshot=None):
     started = time.monotonic()
-    for tool in ('ogr2ogr', 'ogrinfo', 'tippecanoe', 'tippecanoe-decode'):
+    for tool in ('ogr2ogr', 'ogrinfo', 'tippecanoe', 'tippecanoe-decode', 'tile-join'):
         if not shutil.which(tool):
             raise SystemExit(f'Missing {tool}. On macOS: brew install gdal tippecanoe')
     config = json.loads(config_path.read_text())
@@ -121,20 +172,37 @@ def run(config_path, snapshot=None):
     for required in ('LNDARE', 'COALNE', 'DEPARE', 'SOUNDG'):
         if not grouped[required]:
             raise ValueError(f'Empty required layer: {required}')
-    args = ['tippecanoe', '-o', str(stage / 'chart.pmtiles'),
-            '-Z', str(config['minzoom']), '-z', str(config['maxzoom']),
-            '--no-feature-limit', '--no-tile-size-limit', '--no-line-simplification',
-            '--no-tiny-polygon-reduction', '--full-detail=16', '--drop-rate=1', '--buffer=8',
-            f"--name={config.get('label', config['name'])} inspection prototype", '--attribution=NOAA ENC — experimental conversion']
-    for layer, features in grouped.items():
-        if features:
-            path = stage / f'{layer}.geojson'
-            path.write_text(json.dumps({'type': 'FeatureCollection', 'features': features}))
-            args += ['-L', f'{layer}:{path}']
+    policy = None
+    if config.get('coverage_policy'):
+        grouped, policy = apply_policy(grouped, cells, config)
+    name = f"--name={config.get('label', config['name'])} inspection prototype"
+    attribution = '--attribution=NOAA ENC — experimental conversion'
+    flags = ['--no-feature-limit', '--no-tile-size-limit', '--no-line-simplification',
+             '--no-tiny-polygon-reduction', '--full-detail=16', '--drop-rate=1', '--buffer=8']
+    # tippecanoe 2.49 thins a tile's features to one a layer when they carry
+    # their own minzoom, so the policy's zoom ranges are cut apart and joined.
+    ranges = zoom_ranges(policy, config) if policy else [(config['minzoom'], config['maxzoom'])]
+    parts = []
     with (stage / 'tippecanoe.log').open('w') as log:
-        subprocess.run(args, check=True, stderr=log)
+        for low, high in ranges:
+            part = stage / (f'chart.{low}-{high}.pmtiles' if policy else 'chart.pmtiles')
+            args = ['tippecanoe', '-o', str(part), '-Z', str(low), '-z', str(high), *flags, name, attribution]
+            for layer, features in grouped.items():
+                inside = [without_zooms(f) for f in features if meets(f, low, high)]
+                if inside:
+                    path = stage / (f'{layer}.{low}-{high}.geojson' if policy else f'{layer}.geojson')
+                    path.write_text(json.dumps({'type': 'FeatureCollection', 'features': inside}))
+                    args += ['-L', f'{layer}:{path}']
+            subprocess.run(args, check=True, stderr=log)
+            parts.append(part)
+        if policy:
+            subprocess.run(['tile-join', '-f', '-o', str(stage / 'chart.pmtiles'), '--no-tile-size-limit',
+                            name, attribution, *map(str, parts)],
+                           check=True, stderr=log)
     archive = stage / 'chart.pmtiles'
-    validation = verify(archive, grouped, config['maxzoom'])
+    deepest = {layer: [f for f in features if f.get('tippecanoe', {}).get('maxzoom', config['maxzoom']) >= config['maxzoom']]
+               for layer, features in grouped.items()}
+    validation = verify(archive, deepest, config['maxzoom'])
     sha = digest(archive)
     manifest = {
         'label': config.get('label', config['name'].replace('-', ' ').title()), 'validation': validation, 'region': config['name'], 'bounds': config['bounds'],
@@ -148,6 +216,9 @@ def run(config_path, snapshot=None):
                   for t in ('ogr2ogr', 'tippecanoe')},
         'limitations': ['Inspection only; not for navigation', 'No S-52 portrayal or scale-dependent filtering',
                         'Coverage and feature fidelity require manual review; zero counts do not establish absence of hazards']}
+    if policy:
+        manifest['coverage_policy'] = policy
+        manifest['limitations'][1] = 'No S-52 portrayal; cells are selected by usage band and compilation scale, not SCAMIN'
     target = ROOT / 'web/public/charts'
     target.mkdir(parents=True, exist_ok=True)
     # Raster and ENC releases are independent. Keep the attachment for this region.
