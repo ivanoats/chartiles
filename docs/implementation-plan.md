@@ -25,7 +25,7 @@ disagrees with this file, this file wins.
 | Business review | Overdue, was due 2026-10-29 | [Evidence log](#evidence-log) |
 | Slice 2 — Build-time aid associations | Not started | — |
 | Slice 3 — Verified managed updates | Not started; catalog checker exists | `pipeline/check_updates.py` |
-| Slice 4 — Multi-scale coverage policy | Not started | — |
+| Slice 4 — Multi-scale coverage policy | Proposed | `pipeline/coverage_policy.py`, [coverage policy](coverage-policy.md) |
 
 Update this table in the same pull request that changes a slice's state.
 
@@ -128,8 +128,11 @@ Define preferred-cell selection and build-time clipping before introducing more
 chart usage bands or expanding geographically. Test overlapping harbor/coastal
 cells for duplicate features, seams, and missing aids.
 
-Decide before starting: which overlapping cell pairs become the fixtures. Name
-them here.
+Fixtures: the Puget Sound harbor cells do not overlap one another, so the
+overlaps are between bands. Proposed pairs: `US5OLMBC`/`US4WA1EI` and
+`US5OLMCC`/`US4WA1FI` (harbor over approach, about 47 km² each), and
+`US4WA1FI`/`US3WA1DF` (approach over coastal, about 757 km²). The unit tests use a synthetic
+square of all three bands; see [coverage policy](coverage-policy.md).
 
 Acceptance: deterministic selection (the same inputs select the same cells on
 every run), preserved provenance, reviewed overlap fixtures, and no physical
