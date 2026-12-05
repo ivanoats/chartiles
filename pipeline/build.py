@@ -20,6 +20,7 @@ except ImportError:
 
 ROOT = Path(__file__).resolve().parents[1]
 CATALOG = 'https://www.charts.noaa.gov/ENCs/ENCProdCat.xml'
+ARCHIVE = 'chart.pmtiles'
 
 
 def digest(path):
@@ -185,7 +186,7 @@ def run(config_path, snapshot=None):
     parts = []
     with (stage / 'tippecanoe.log').open('w') as log:
         for low, high in ranges:
-            part = stage / (f'chart.{low}-{high}.pmtiles' if policy else 'chart.pmtiles')
+            part = stage / (f'chart.{low}-{high}.pmtiles' if policy else ARCHIVE)
             args = ['tippecanoe', '-o', str(part), '-Z', str(low), '-z', str(high), *flags, name, attribution]
             for layer, features in grouped.items():
                 inside = [without_zooms(f) for f in features if meets(f, low, high)]
@@ -196,10 +197,10 @@ def run(config_path, snapshot=None):
             subprocess.run(args, check=True, stderr=log)
             parts.append(part)
         if policy:
-            subprocess.run(['tile-join', '-f', '-o', str(stage / 'chart.pmtiles'), '--no-tile-size-limit',
+            subprocess.run(['tile-join', '-f', '-o', str(stage / ARCHIVE), '--no-tile-size-limit',
                             name, attribution, *map(str, parts)],
                            check=True, stderr=log)
-    archive = stage / 'chart.pmtiles'
+    archive = stage / ARCHIVE
     deepest = {layer: [f for f in features if f.get('tippecanoe', {}).get('maxzoom', config['maxzoom']) >= config['maxzoom']]
                for layer, features in grouped.items()}
     validation = verify(archive, deepest, config['maxzoom'])

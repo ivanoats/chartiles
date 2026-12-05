@@ -68,22 +68,34 @@ def plan(cells, coverage, minzoom, maxzoom, band_zooms=None):
     spans = {}
     for i, cell in enumerate(ordered):
         name = cell['name']
-        own = coverage.get(name)
-        above = [c['name'] for c in ordered[:i]
-                 if coverage.get(c['name']) is not None and own is not None
-                 and coverage[c['name']].intersects(own)]
-        runs = []
-        for zoom in range(start_zoom(name, band_zooms, minzoom), maxzoom + 1):
-            over = tuple(a for a in above if start_zoom(a, band_zooms, minzoom) <= zoom)
-            if runs and runs[-1][2] == over:
-                runs[-1][1] = zoom
-            else:
-                runs.append([zoom, zoom, over])
+        runs = _runs(name, _above(ordered[:i], coverage.get(name), coverage),
+                     band_zooms, minzoom, maxzoom)
         for _, _, over in runs:
             if over and over not in masks:
                 masks[over] = unary_union([coverage[a] for a in over])
         spans[name] = [(low, high, masks[over] if over else None) for low, high, over in runs]
     return spans
+
+
+def _above(higher, own, coverage):
+    """The names of the higher-ranked cells whose coverage meets this one's."""
+    if own is None:
+        return []
+    return [c['name'] for c in higher
+            if coverage.get(c['name']) is not None and coverage[c['name']].intersects(own)]
+
+
+def _runs(name, above, band_zooms, minzoom, maxzoom):
+    """[low, high, cells drawn above] for each range of zooms over which the
+    cells drawn above this one stay the same."""
+    runs = []
+    for zoom in range(start_zoom(name, band_zooms, minzoom), maxzoom + 1):
+        over = tuple(a for a in above if start_zoom(a, band_zooms, minzoom) <= zoom)
+        if runs and runs[-1][2] == over:
+            runs[-1][1] = zoom
+        else:
+            runs.append([zoom, zoom, over])
+    return runs
 
 
 def clip(feature, mask):
@@ -130,18 +142,10 @@ def check(spans, coverage, minzoom, maxzoom):
     in square degrees and shares of the covered area."""
     rows = []
     for zoom in range(minzoom, maxzoom + 1):
-        drawn = []
-        for name, runs in spans.items():
-            if coverage.get(name) is None:
-                continue
-            for low, high, mask in runs:
-                if low <= zoom <= high:
-                    own = coverage[name]
-                    drawn.append(own if mask is None else own.difference(mask))
+        drawn, owns = _drawn_at(spans, coverage, zoom)
         if not drawn:
             continue
-        whole = unary_union([coverage[n] for n, runs in spans.items()
-                             if coverage.get(n) is not None and any(l <= zoom <= h for l, h, _ in runs)])
+        whole = unary_union(owns)
         union = unary_union(drawn)
         total = sum(piece.area for piece in drawn)
         area = whole.area or 1.0
@@ -149,3 +153,19 @@ def check(spans, coverage, minzoom, maxzoom):
                      'overlap_share': (total - union.area) / area,
                      'gap_share': (whole.area - union.area) / area})
     return rows
+
+
+def _drawn_at(spans, coverage, zoom):
+    """What each cell drawn at the zoom draws, its coverage less its mask,
+    and the whole coverage of those cells."""
+    drawn = []
+    owns = []
+    for name, runs in spans.items():
+        own = coverage.get(name)
+        if own is None:
+            continue
+        for low, high, mask in runs:
+            if low <= zoom <= high:
+                drawn.append(own if mask is None else own.difference(mask))
+                owns.append(own)
+    return drawn, owns
