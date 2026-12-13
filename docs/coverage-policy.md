@@ -13,12 +13,11 @@ and a region turns it on in its config.
   every run.
 - **Start zoom.** A cell is drawn from its band's start zoom (`band_zooms`)
   to the archive's maximum zoom.
-- **Clipping.** At each zoom, a cell's features are clipped by the coverage
-  of every higher-ranked cell drawn at that zoom. Coverage is `M_COVR`,
-  CATCOV 1 less CATCOV 2. Where cells overlap, only the higher-ranked cell
-  draws. Where it ends, the next one shows.
+- **Clipping.** The build intersects each feature with the requested region
+  and its source coverage (`M_COVR`, CATCOV 1 less CATCOV 2). At each zoom,
+  higher-ranked active cells take precedence in their interiors.
 - **Provenance.** A clipped feature keeps its `source_cell` and
-  `feature_key`. `M_COVR` itself is not clipped.
+  `feature_key`. The audit file contains coverage clipped to the region only.
 - **Self-check.** After clipping, the build checks every zoom: the drawn
   coverages may not overlap, and may not leave a hole in what the cells drawn
   there cover. If they do, the build fails. The result is recorded in the
@@ -27,6 +26,24 @@ and a region turns it on in its config.
 
 This selects cells by band and compilation scale. It is not SCAMIN and not
 S-52 portrayal.
+
+## Shared edges
+
+For a shared edge within a band, the southern or western cell owns a point
+or line on that edge under [S-57 Appendix B.1 §2.2](https://docs.iho.int/iho_pubs/standard/S-57Ed3.1/20ApB1.pdf#page=8).
+Across bands, ChartTiles prefers the finer band for confirmed duplicates.
+The build compares whole point or line geometries on footprint boundaries
+within a layer and zoom range. Removing a copy requires identical normalized
+2D geometry, matching nonempty `LNAM` and equal sounding depth where present.
+Different vertex sampling or partial line overlaps can leave separate copies.
+
+The manifest records retained and removed edge copies per zoom range in
+`edge_features_kept` and `edge_duplicates_removed`. An unexpected owner or
+ambiguous match stays in the archive with an `edge_review` entry.
+`collapsed_by_cell` counts chart features reduced to a lower dimension by
+regional clipping, such as a depth contour touching the Shilshole boundary
+at a single point. A contributing cell without usable original coverage
+stops the build with its cell name.
 
 ## Config
 

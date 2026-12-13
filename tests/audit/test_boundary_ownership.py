@@ -1,0 +1,84 @@
+import unittest
+
+from shapely.geometry import LineString, Point, box, mapping
+
+from pipeline.build import apply_policy, normalize
+
+
+def feature(cell, layer, geometry, identity='buoy', **properties):
+    return normalize({'type': 'Feature', 'geometry': mapping(geometry),
+                      'properties': {'LNAM': identity, **properties}}, cell, layer)
+
+
+def build(footprints, features, bounds=(0, 0, 2, 2), exclusions=()):
+    cells = [{'name': name, 'cscale': 12000} for name in footprints]
+    grouped = {'M_COVR': [feature(name, 'M_COVR', area, CATCOV=1)
+                          for name, area in footprints.items() if area is not None]}
+    grouped['M_COVR'].extend(exclusions)
+    for item in features:
+        grouped.setdefault(item['properties']['source_layer'], []).append(item)
+    return apply_policy(grouped, cells, {'bounds': bounds, 'minzoom': 8, 'maxzoom': 16,
+                                         'band_zooms': {'5': 13}})
+
+
+class BoundaryOwnershipTests(unittest.TestCase):
+    def test_shilshole_dimension_loss_preserves_original_point_and_line(self):
+        north = 'US5SEAHK'
+        edge = 47.7
+        footprints = {north: box(-122.475, edge, -122.4, 47.775),
+                      'US5SEAGK': box(-122.475, 47.625, -122.4, edge)}
+        items = [feature(north, 'DEPARE', box(-122.42, edge, -122.41, 47.71)),
+                 feature(north, 'DEPCNT', LineString([(-122.42, edge), (-122.41, 47.71)])),
+                 feature(north, 'BOYLAT', Point(-122.42, edge)),
+                 feature(north, 'COALNE', LineString([(-122.42, edge), (-122.41, edge)]))]
+        layers, audit = build(footprints, items, (-122.43, 47.66, -122.38, edge))
+        self.assertEqual(audit['collapsed_by_cell'][north], {'DEPARE': 1, 'DEPCNT': 1})
+        self.assertFalse(layers['DEPARE'] or layers['DEPCNT'])
+        self.assertEqual(len(layers['BOYLAT']), 1)
+        self.assertEqual(len(layers['COALNE']), 1)
+        self.assertEqual([r['reason'] for r in audit['edge_review']], ['unexpected owner'] * 2)
+
+    def test_south_and_west_win_even_when_neighbor_ranks_first(self):
+        for other, line in [(box(0, 1, 1, 2), LineString([(0, 1), (1, 1)])),
+                            (box(1, 0, 2, 1), LineString([(1, 0), (1, 1)]))]:
+            footprints = {'US5AAA': other, 'US5ZZZ': box(0, 0, 1, 1)}
+            items = [feature(name, 'COALNE', line) for name in footprints]
+            layers, audit = build(footprints, items)
+            self.assertEqual([f['properties']['source_cell'] for f in layers['COALNE']], ['US5ZZZ'])
+            self.assertEqual(audit['edge_duplicates_removed'], 1)
+
+    def test_shilshole_buoy_at_simulated_harbor_edge(self):
+        buoy = Point(-122.406012, 47.668178)
+        footprints = {'US3TEST': box(-122.43, 47.66, -122.38, 47.70),
+                      'US5SEAGK': box(-122.43, buoy.y, -122.38, 47.70)}
+        bounds = footprints['US3TEST'].bounds
+        coarse = feature('US3TEST', 'BOYLAT', buoy, '0226E4F66EDC270F')
+        light = feature('US5SEAGK', 'LIGHTS', buoy)
+        layers, _ = build(footprints, [coarse, light], bounds)
+        self.assertEqual(len(layers['LIGHTS']), 1)
+        self.assertEqual([f['tippecanoe']['minzoom'] for f in layers['BOYLAT']], [8, 13])
+        for identity, count in [('0226E4F66EDC270F', 1), ('other', 2), (None, 2)]:
+            fine = feature('US5SEAGK', 'BOYLAT', buoy, identity)
+            layers, audit = build(footprints, [coarse, fine], bounds)
+            high = [f for f in layers['BOYLAT'] if f['tippecanoe']['maxzoom'] == 16]
+            self.assertEqual(len(high), count)
+            self.assertEqual(len(audit['edge_review']), 2 if count == 2 else 0)
+            self.assertTrue(any(f['properties']['source_cell'] == 'US5SEAGK' for f in high))
+
+    def test_coastal_buoy_between_two_harbor_cells(self):
+        footprints = {'US3TEST': box(0, 0, 2, 2), 'US5LEFT': box(0, 0, 1, 2),
+                      'US5RIGHT': box(1, 0, 2, 2)}
+        items = [feature('US3TEST', 'BOYLAT', Point(1, 1))]
+        layers, _ = build(footprints, items)
+        self.assertEqual([f['tippecanoe']['minzoom'] for f in layers['BOYLAT']], [8, 13])
+
+    def test_exclusion_and_missing_original_coverage(self):
+        area = box(0, 0, 2, 2)
+        exclusion = feature('US5TEST', 'M_COVR', box(.5, .5, 1.5, 1.5), CATCOV=2)
+        items = [feature(cell, 'BOYLAT', Point(1, 1)) for cell in ('US3TEST', 'US5TEST')]
+        layers, _ = build({'US3TEST': area, 'US5TEST': area}, items, exclusions=[exclusion])
+        self.assertEqual({f['properties']['source_cell'] for f in layers['BOYLAT']}, {'US3TEST'})
+        for footprint in (None, box(.5, .5, 1.5, 1.5)):
+            with self.assertRaisesRegex(ValueError, 'US5TEST'):
+                build({'US3TEST': area, 'US5TEST': footprint}, items,
+                      exclusions=[exclusion] if footprint is not None else [])

@@ -101,30 +101,20 @@ def apply_policy(grouped, cells, config):
         from . import coverage_policy
     except ImportError:
         import coverage_policy
-    if not grouped.get('M_COVR'):
+    if 'M_COVR' not in grouped:
         raise ValueError('The coverage policy needs the M_COVR layer')
     minzoom, maxzoom = config['minzoom'], config['maxzoom']
     band_zooms = config.get('band_zooms', {})
     coverage = coverage_policy.coverages(grouped['M_COVR'])
-    spans = coverage_policy.plan(cells, coverage, minzoom, maxzoom, band_zooms)
-    clipped = {'M_COVR': grouped['M_COVR']}
-    dropped = {}
-    for layer, features in grouped.items():
-        if layer == 'M_COVR':
-            continue
-        clipped[layer] = []
-        for feature in features:
-            kept = coverage_policy.apply(feature, spans[feature['properties']['source_cell']])
-            if not kept:
-                dropped[layer] = dropped.get(layer, 0) + 1
-            clipped[layer].extend(kept)
-    rows = coverage_policy.check(spans, coverage, minzoom, maxzoom)
+    spans, masks = coverage_policy.plan_masks(cells, coverage, minzoom, maxzoom, band_zooms)
+    clipped, audit = coverage_policy.select(grouped, coverage, spans, masks, config['bounds'])
+    rows = coverage_policy.check(spans, coverage, minzoom, maxzoom, config['bounds'])
     worst = max([max(r['overlap_share'], r['gap_share']) for r in rows] or [0])
     if worst > 1e-6:
         raise ValueError(f'The coverage policy overlaps or leaves a gap: {rows}')
     record = {'band_zooms': band_zooms, 'order': [c['name'] for c in sorted(cells, key=coverage_policy.rank)],
               'spans': {name: [[low, high] for low, high, _ in runs] for name, runs in spans.items()},
-              'features_dropped': dropped, 'check': rows}
+              **audit, 'check': rows}
     return clipped, record
 
 
@@ -145,6 +135,8 @@ def run(config_path, snapshot=None):
         download(CATALOG, catalog_path)
     cells = select_cells(catalog_path.read_bytes(), config)
     env = dict(os.environ, OGR_S57_OPTIONS='UPDATES=APPLY,SPLIT_MULTIPOINT=ON,ADD_SOUNDG_DEPTH=ON')
+    # Keep original geometry dimensions and footprints until policy clipping.
+    spatial_filter = ['-spat' if config.get('coverage_policy') else '-clipsrc', *map(str, config['bounds'])]
     grouped = {layer: [] for layer in config['layers']}
     counts = {}
     for cell in cells:
@@ -170,21 +162,23 @@ def run(config_path, snapshot=None):
                 counts[name][layer] = 0
                 continue
             output = stage / f'{name}-{layer}.json'
+            full_coverage = config.get('coverage_policy') and layer == 'M_COVR'
+            extent = [] if full_coverage else spatial_filter
             subprocess.run(['ogr2ogr', '-f', 'GeoJSON', str(output), str(source), layer,
-                            '-clipsrc', *map(str, config['bounds']), '-t_srs', 'EPSG:4326'],
+                            *extent, '-t_srs', 'EPSG:4326'],
                            env=env, check=True)
             features = json.loads(output.read_text())['features']
             grouped[layer].extend(normalize(f, name, layer) for f in features)
             counts[name][layer] = len(features)
-    for required in ('LNDARE', 'COALNE', 'DEPARE', 'SOUNDG'):
-        if not grouped[required]:
-            raise ValueError(f'Empty required layer: {required}')
     policy = None
     if config.get('coverage_policy'):
         grouped, policy = apply_policy(grouped, cells, config)
         layer_counts = policy_layer_counts(grouped)
     else:
         layer_counts = {layer: len(features) for layer, features in grouped.items()}
+    for required in ('LNDARE', 'COALNE', 'DEPARE', 'SOUNDG'):
+        if not grouped[required]:
+            raise ValueError(f'Empty required layer: {required}')
     name = f"--name={config.get('label', config['name'])} inspection prototype"
     attribution = '--attribution=NOAA ENC — experimental conversion'
     flags = ['--no-feature-limit', '--no-tile-size-limit', '--no-line-simplification',
