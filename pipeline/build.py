@@ -88,6 +88,12 @@ def without_zooms(feature):
     return {k: v for k, v in feature.items() if k != 'tippecanoe'}
 
 
+def policy_layer_counts(grouped):
+    """Count each surviving feature once across all its zoom spans."""
+    return {layer: len({f['properties']['feature_key'] for f in features})
+            for layer, features in grouped.items()}
+
+
 def apply_policy(grouped, cells, config):
     """Clips every layer but M_COVR by the coverage policy (coverage_policy.py),
     and returns the clipped layers and the policy's record for the manifest."""
@@ -176,6 +182,9 @@ def run(config_path, snapshot=None):
     policy = None
     if config.get('coverage_policy'):
         grouped, policy = apply_policy(grouped, cells, config)
+        layer_counts = policy_layer_counts(grouped)
+    else:
+        layer_counts = {layer: len(features) for layer, features in grouped.items()}
     name = f"--name={config.get('label', config['name'])} inspection prototype"
     attribution = '--attribution=NOAA ENC — experimental conversion'
     flags = ['--no-feature-limit', '--no-tile-size-limit', '--no-line-simplification',
@@ -189,10 +198,13 @@ def run(config_path, snapshot=None):
             part = stage / (f'chart.{low}-{high}.pmtiles' if policy else ARCHIVE)
             args = ['tippecanoe', '-o', str(part), '-Z', str(low), '-z', str(high), *flags, name, attribution]
             for layer, features in grouped.items():
+                # All zooms share the canonical M_COVR.geojson consumed by the audit.
+                suffix = f'.{low}-{high}' if policy and layer != 'M_COVR' else ''
+                path = stage / f'{layer}{suffix}.geojson'
                 inside = [without_zooms(f) for f in features if meets(f, low, high)]
                 if inside:
-                    path = stage / (f'{layer}.{low}-{high}.geojson' if policy else f'{layer}.geojson')
-                    path.write_text(json.dumps({'type': 'FeatureCollection', 'features': inside}))
+                    if not path.exists():
+                        path.write_text(json.dumps({'type': 'FeatureCollection', 'features': inside}))
                     args += ['-L', f'{layer}:{path}']
             subprocess.run(args, check=True, stderr=log)
             parts.append(part)
@@ -212,7 +224,7 @@ def run(config_path, snapshot=None):
         'pmtiles_url': f'./charts/{sha}.pmtiles', 'sha256': sha,
         'bytes': archive.stat().st_size, 'build_seconds': round(time.monotonic() - started, 2),
         'minzoom': config['minzoom'], 'maxzoom': config['maxzoom'],
-        'counts_by_cell': counts, 'counts': {k: len(v) for k, v in grouped.items()},
+        'counts_by_cell': counts, 'counts': layer_counts,
         'tools': {t: subprocess.check_output([t, '--version'], text=True, stderr=subprocess.STDOUT).strip()
                   for t in ('ogr2ogr', 'tippecanoe')},
         'limitations': ['Inspection only; not for navigation', 'No S-52 portrayal or scale-dependent filtering',

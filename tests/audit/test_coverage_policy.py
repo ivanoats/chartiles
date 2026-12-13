@@ -1,5 +1,6 @@
 import unittest
 from shapely.geometry import box, mapping, shape
+from pipeline.build import policy_layer_counts
 from pipeline.coverage_policy import apply, band_of, check, coverages, plan, rank
 
 
@@ -63,6 +64,7 @@ class CoveragePolicyTests(unittest.TestCase):
         copies = apply(point('US3TEST', 3, 3, 'US3TEST:BOYLAT:2'), spans['US3TEST'])
         self.assertEqual([(c['tippecanoe']['minzoom'], c['tippecanoe']['maxzoom']) for c in copies],
                          [(8, 10), (11, 12), (13, 16)])
+        self.assertEqual(policy_layer_counts({'BOYLAT': copies}), {'BOYLAT': 1})
 
     def test_clipping_keeps_provenance(self):
         spans = plan(CELLS, COVERAGE, 8, 16, ZOOMS)
