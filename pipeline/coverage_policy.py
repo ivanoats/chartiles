@@ -256,8 +256,8 @@ def resolve_edges(candidates, cells, coverage, spans, audit):
     for (low, high, _), copies in candidates.items():
         geometry = shape(copies[0]['geometry'])
 
-        def priority(name):
-            return (-band_of(name), excluded_edges(geometry, cells[name]), rank_order[name])
+        def priority(name, edge=geometry):
+            return (-band_of(name), excluded_edges(edge, cells[name]), rank_order[name])
 
         survivors = list(distinct_edge_copies(copies, priority))
         audit['edge_duplicates_removed'] += len(copies) - len(survivors)
