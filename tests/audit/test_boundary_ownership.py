@@ -10,8 +10,9 @@ def feature(cell, layer, geometry, identity='buoy', **properties):
                       'properties': {'LNAM': identity, **properties}}, cell, layer)
 
 
-def build(footprints, features, bounds=(0, 0, 2, 2), exclusions=()):
-    cells = [{'name': name, 'cscale': 12000} for name in footprints]
+def build(footprints, features, bounds=(0, 0, 2, 2), exclusions=(), scales=None):
+    scales = scales or {}
+    cells = [{'name': name, 'cscale': scales.get(name, 12000)} for name in footprints]
     grouped = {'M_COVR': [feature(name, 'M_COVR', area, CATCOV=1)
                           for name, area in footprints.items() if area is not None]}
     grouped['M_COVR'].extend(exclusions)
@@ -46,6 +47,21 @@ class BoundaryOwnershipTests(unittest.TestCase):
             layers, audit = build(footprints, items)
             self.assertEqual([f['properties']['source_cell'] for f in layers['COALNE']], ['US5ZZZ'])
             self.assertEqual(audit['edge_duplicates_removed'], 1)
+
+    def test_equal_ownership_prefers_finer_scale_before_name(self):
+        footprints = {'US5AAA': box(0, 0, 2, 2), 'US5ZZZ': box(0, 0, 1, 1)}
+        items = [feature(name, 'BOYLAT', Point(.5, 0)) for name in footprints]
+        layers, audit = build(footprints, items, scales={'US5AAA': 22000, 'US5ZZZ': 12000})
+        self.assertEqual([f['properties']['source_cell'] for f in layers['BOYLAT']], ['US5ZZZ'])
+        self.assertEqual(audit['edge_duplicates_removed'], 1)
+
+    def test_excluded_southern_strip_cannot_own_northern_buoy(self):
+        footprints = {'US5SOUTH': box(0, 0, 1, 1), 'US5NORTH': box(0, 1, 1, 2)}
+        strip = feature('US5SOUTH', 'M_COVR', box(0, .9, 1, 1), CATCOV=2)
+        buoy = feature('US5NORTH', 'BOYLAT', Point(.5, 1))
+        layers, audit = build(footprints, [buoy], exclusions=[strip])
+        self.assertEqual(len(layers['BOYLAT']), 1)
+        self.assertEqual(audit['edge_review'], [])
 
     def test_shilshole_buoy_at_simulated_harbor_edge(self):
         buoy = Point(-122.406012, 47.668178)

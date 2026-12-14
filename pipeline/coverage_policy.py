@@ -226,13 +226,15 @@ def excluded_edges(geometry, footprint):
     return int(x1 == x2 == west) + int(y1 == y2 == south)
 
 
-def resolve_edges(candidates, cells, spans, audit):
+def resolve_edges(candidates, cells, coverage, spans, audit):
     """Compare coincident geometry within one layer and one active zoom range."""
+    # plan_masks inserts spans in rank order (band, compilation scale, name).
+    rank_order = {name: index for index, name in enumerate(spans)}
     for (low, high, _), copies in candidates.items():
         geometry = shape(copies[0]['geometry'])
 
         def priority(name):
-            return (-band_of(name), excluded_edges(geometry, cells[name]), name)
+            return (-band_of(name), excluded_edges(geometry, cells[name]), rank_order[name])
 
         confirmed = {}
         survivors = []
@@ -255,8 +257,8 @@ def resolve_edges(candidates, cells, spans, audit):
             if ambiguous:
                 reason = 'ambiguous match'
             elif excluded_edges(geometry, cells[name]):
-                for other, footprint in cells.items():
-                    if (band_of(other) == band_of(name) and footprint.touches(cells[name])
+                for other, footprint in coverage.items():
+                    if (band_of(other) == band_of(name) and footprint.touches(coverage[name])
                             and footprint.boundary.covers(geometry) and priority(other) < priority(name)
                             and any(a <= low <= b for a, b, _ in spans[other])):
                         reason = 'unexpected owner'
@@ -306,7 +308,7 @@ def select(grouped, coverage, spans, masks, bounds):
                 for first, end in zip(cuts, cuts[1:]):
                     part = {**copy, 'tippecanoe': {**copy['tippecanoe'], 'minzoom': first, 'maxzoom': end - 1}}
                     candidates[first, end - 1, force_2d(geometry).normalize().wkb].append(part)
-        output.extend(resolve_edges(candidates, cells, spans, audit))
+        output.extend(resolve_edges(candidates, cells, coverage, spans, audit))
         selected[layer] = output
         surviving = {f['properties']['feature_key'] for f in output}
         missing = sum(f['properties']['feature_key'] not in surviving for f in features)
