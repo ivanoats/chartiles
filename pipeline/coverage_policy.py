@@ -226,6 +226,29 @@ def excluded_edges(geometry, footprint):
     return int(x1 == x2 == west) + int(y1 == y2 == south)
 
 
+def distinct_edge_copies(copies, priority):
+    """Keep the preferred cell for each confirmed identity, including depth."""
+    owners = {}
+    for feature in sorted(copies, key=lambda f: priority(f['properties']['source_cell'])):
+        props = feature['properties']
+        name = props['source_cell']
+        identity = (props.get('LNAM'), props.get('depth_m'))
+        if not identity[0] or owners.setdefault(identity, name) == name:
+            yield feature
+
+
+def has_preferred_neighbor(name, geometry, zoom, coverage, spans, priority):
+    """Only an active neighbor with usable coverage along this edge can own it."""
+    for other, footprint in coverage.items():
+        if band_of(other) != band_of(name) or priority(other) >= priority(name):
+            continue
+        if not any(low <= zoom <= high for low, high, _ in spans[other]):
+            continue
+        if footprint.touches(coverage[name]) and footprint.boundary.covers(geometry):
+            return True
+    return False
+
+
 def resolve_edges(candidates, cells, coverage, spans, audit):
     """Compare coincident geometry within one layer and one active zoom range."""
     # plan_masks inserts spans in rank order (band, compilation scale, name).
@@ -236,38 +259,48 @@ def resolve_edges(candidates, cells, coverage, spans, audit):
         def priority(name):
             return (-band_of(name), excluded_edges(geometry, cells[name]), rank_order[name])
 
-        confirmed = {}
-        survivors = []
-        for feature in sorted(copies, key=lambda f: priority(f['properties']['source_cell'])):
-            props = feature['properties']
-            name = props['source_cell']
-            identity = (props.get('LNAM'), props.get('depth_m'))
-            if identity[0] and identity in confirmed and confirmed[identity] != name:
-                audit['edge_duplicates_removed'] += 1
-                continue
-            if identity[0]:
-                confirmed[identity] = name
-            survivors.append(feature)
+        survivors = list(distinct_edge_copies(copies, priority))
+        audit['edge_duplicates_removed'] += len(copies) - len(survivors)
+        audit['edge_features_kept'] += len(survivors)
+        sources = {f['properties']['source_cell'] for f in survivors}
+        reason = None
+        if len(sources) > 1:
+            reason = 'ambiguous match'
+        else:
+            name = survivors[0]['properties']['source_cell']
+            if excluded_edges(geometry, cells[name]) and has_preferred_neighbor(
+                    name, geometry, low, coverage, spans, priority):
+                reason = 'unexpected owner'
+        if reason:
+            audit['edge_review'].extend(
+                {'feature_key': f['properties']['feature_key'], 'zooms': [low, high], 'reason': reason}
+                for f in survivors)
+        yield from survivors
 
-        ambiguous = len({f['properties']['source_cell'] for f in survivors}) > 1
-        for feature in survivors:
-            props = feature['properties']
-            name = props['source_cell']
-            reason = None
-            if ambiguous:
-                reason = 'ambiguous match'
-            elif excluded_edges(geometry, cells[name]):
-                for other, footprint in coverage.items():
-                    if (band_of(other) == band_of(name) and footprint.touches(coverage[name])
-                            and footprint.boundary.covers(geometry) and priority(other) < priority(name)
-                            and any(a <= low <= b for a, b, _ in spans[other])):
-                        reason = 'unexpected owner'
-                        break
-            if reason:
-                audit['edge_review'].append({'feature_key': props['feature_key'], 'zooms': [low, high],
-                                             'reason': reason})
-            audit['edge_features_kept'] += 1
-            yield feature
+
+def collect_edge_parts(feature, geometry, starts, candidates):
+    """Split at band starts even when this cell's own mask never changes."""
+    zooms = feature['tippecanoe']
+    low, high = zooms['minzoom'], zooms['maxzoom']
+    cuts = [low] + [z for z in starts if low < z <= high] + [high + 1]
+    key = force_2d(geometry).normalize().wkb
+    for first, end in zip(cuts, cuts[1:]):
+        part = {**feature, 'tippecanoe': {**zooms, 'minzoom': first, 'maxzoom': end - 1}}
+        candidates[first, end - 1, key].append(part)
+
+
+def select_feature(feature, spans, masks, edges, starts, candidates):
+    """Yield ordinary copies immediately and group edge copies for comparison."""
+    name = feature['properties']['source_cell']
+    original = shape(feature['geometry'])
+    touches_edge = get_dimensions(original) < 2 and edges.query(original, predicate='intersects').size
+    for copy in apply(feature, spans[name], masks[name] if touches_edge else None):
+        if touches_edge:
+            geometry = shape(copy['geometry'])
+            if edges.query(geometry, predicate='covered_by').size:
+                collect_edge_parts(copy, geometry, starts, candidates)
+                continue
+        yield copy
 
 
 def select(grouped, coverage, spans, masks, bounds):
@@ -294,20 +327,7 @@ def select(grouped, coverage, spans, masks, bounds):
             if layer == 'M_COVR':
                 output.append(trimmed)
                 continue
-            name = feature['properties']['source_cell']
-            original = shape(trimmed['geometry'])
-            touches_edge = get_dimensions(original) < 2 and edges.query(original, predicate='intersects').size
-            for copy in apply(trimmed, spans[name], masks[name] if touches_edge else None):
-                geometry = shape(copy['geometry'])
-                if not touches_edge or not edges.query(geometry, predicate='covered_by').size:
-                    output.append(copy)
-                    continue
-                # A neighbor may start later even when this cell's own mask never changes.
-                low, high = copy['tippecanoe']['minzoom'], copy['tippecanoe']['maxzoom']
-                cuts = [low] + [z for z in starts if low < z <= high] + [high + 1]
-                for first, end in zip(cuts, cuts[1:]):
-                    part = {**copy, 'tippecanoe': {**copy['tippecanoe'], 'minzoom': first, 'maxzoom': end - 1}}
-                    candidates[first, end - 1, force_2d(geometry).normalize().wkb].append(part)
+            output.extend(select_feature(trimmed, spans, masks, edges, starts, candidates))
         output.extend(resolve_edges(candidates, cells, coverage, spans, audit))
         selected[layer] = output
         surviving = {f['properties']['feature_key'] for f in output}
