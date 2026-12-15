@@ -2,7 +2,7 @@ import unittest
 
 from shapely.geometry import LineString, Point, box, mapping
 
-from pipeline.build import apply_policy, normalize
+from pipeline.build import apply_policy, build_summary, normalize
 
 
 def feature(cell, layer, geometry, identity='buoy', **properties):
@@ -23,6 +23,49 @@ def build(footprints, features, bounds=(0, 0, 2, 2), exclusions=(), scales=None)
 
 
 class BoundaryOwnershipTests(unittest.TestCase):
+    def test_ambiguous_hazards_keep_provenance_across_zoom_ranges(self):
+        footprints = {'US3WEST': box(0, 0, 1, 2), 'US3EAST': box(1, 0, 2, 2),
+                      'US5TEST': box(0, 0, .25, .25)}
+        for identities in [('first', 'second'), (None, None), ('first', None)]:
+            with self.subTest(identities=identities):
+                hazards = [feature(name, layer, Point(1, 1), identity, RCID=42, VALSOU=5.1)
+                           for layer in ('UWTROC', 'OBSTRN', 'WRECKS')
+                           for name, identity in zip(('US3WEST', 'US3EAST'), identities)]
+                layers, audit = build(footprints, hazards)
+                summary = build_summary({'bytes': 1, 'build_seconds': 1, 'counts': {}, 'coverage_policy': audit})
+                edges = summary['ambiguous_edges']
+                self.assertEqual((edges['matches'], edges['record_count'], edges['locations']), (6, 12, 1))
+                for hazard in hazards:
+                    props = hazard['properties']
+                    copies = [f for f in layers[props['source_layer']] if f['properties'] == props]
+                    self.assertEqual(len(copies), 2)
+                    rows = [r for r in edges['records'] if r['feature_key'] == props['feature_key']]
+                    self.assertEqual([r['zooms'] for r in rows], [[8, 12], [13, 16]])
+                    for row in rows:
+                        self.assertEqual(row['source_cell'], props['source_cell'])
+                        self.assertEqual(row['source_layer'], props['source_layer'])
+                        self.assertEqual(row['bounds'], [1, 1, 1, 1])
+
+    def test_shared_hazard_identifier_requires_consistent_attributes(self):
+        footprints = {'US5LEFT': box(0, 0, 1, 2), 'US5RIGHT': box(1, 0, 2, 2)}
+        cases = [
+            ('UWTROC', 'VALSOU', 5.4, 5.1),
+            ('UWTROC', 'WATLEV', 3, 4),
+            ('UWTROC', 'QUASOU', ['6'], ['2']),
+            ('OBSTRN', 'CATOBS', 1, 2),
+            ('WRECKS', 'CATWRK', 1, 2),
+        ]
+        for layer, field, value, conflict in cases:
+            left = feature('US5LEFT', layer, Point(1, 1), 'hazard', **{field: value})
+            for attributes, expected in [({field: value}, 1), ({field: conflict}, 2), ({}, 2)]:
+                with self.subTest(layer=layer, field=field, right=attributes):
+                    right = feature('US5RIGHT', layer, Point(1, 1), 'hazard', **attributes)
+                    layers, audit = build(footprints, [left, right])
+                    self.assertEqual(len(layers[layer]), expected)
+                    self.assertEqual(audit['edge_duplicates_removed'], 2 - expected)
+                    self.assertEqual([row['reason'] for row in audit['edge_review']],
+                                     [] if expected == 1 else ['ambiguous match'] * 2)
+
     def test_shilshole_dimension_loss_preserves_original_point_and_line(self):
         north = 'US5SEAHK'
         edge = 47.7
