@@ -1,5 +1,7 @@
 # Puget Sound benchmark
 
+This is the September 2026 harbor-only benchmark. For the current configuration, see the [120-cell release and build instructions](puget-sound-release-baseline.md).
+
 ## Scope
 
 This benchmark uses a rectangle from longitude -123.15 to -122.15 and latitude 47.0 to 48.15: Olympia through Admiralty Inlet, including Hood Canal. It is a reproducible test boundary, not a definitive geographic boundary or a claim of complete ENC coverage.

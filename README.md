@@ -9,7 +9,8 @@ inspectable web map tiles.**
 
 ## Status
 
-The public Puget Sound release covers a bounded pilot region. The viewer
+The public vector archive combines 120 NOAA chart cells from Olympia to
+Admiralty Inlet, including Hood Canal. The viewer
 shows NOAA raster imagery or lets you inspect vector features such as lights,
 rocks, wrecks, and soundings. The project also provides an offline bundle
 builder and a runnable MapLibre example.
@@ -63,18 +64,20 @@ made. The [hosting runbook](hosting/README.md) covers releases and public routes
 ## Documentation
 
 Start with the [docs index](docs/README.md). For charts and coverage, see the
-[Puget Sound benchmark](docs/puget-sound-benchmark.md) and
+[Puget Sound release](docs/puget-sound-release-baseline.md) and
 [coverage audit](docs/coverage-audit.md). For the next pilot, see the
 [developer quickstart](docs/developer-quickstart.md) and
 [sailor walkthrough](docs/sailor-walkthrough.md).
 
 ## Scope of v0.1
 
-The current release covers the [configured Puget Sound region](docs/puget-sound-benchmark.md#scope)
-using selected NOAA harbor-scale ENCs. [ADR-0004](docs/adr/0004-pacific-northwest-scope-for-v0-1.md)
-sets the Pacific Northwest boundary for future expansion. Managed updates,
-multi-scale coverage, routing, and full S-52 portrayal remain outside the
-current release.
+The [Puget Sound release](docs/puget-sound-release-baseline.md) starts with
+4 coastal cells at zoom 8, adds 17 approach cells at zoom 11 and 99 harbor
+cells at zoom 13. [Finer charts take precedence](docs/coverage-policy.md)
+where they have coverage. Chart view uses separate NOAA imagery.
+[ADR-0004](docs/adr/0004-pacific-northwest-scope-for-v0-1.md) sets the Pacific
+Northwest boundary for expansion. Managed updates, routing and full S-52
+portrayal remain outside this release.
 
 ## Quick start
 
@@ -89,8 +92,9 @@ npm run build
 npm run preview
 ```
 
-Open the local URL printed by Vite. Use `npm run charts:puget` for the regional
-archive. See the [Shilshole guide](docs/shilshole-prototype.md) for data
+Open the local URL printed by Vite. Use the [120-cell build instructions](docs/puget-sound-release-baseline.md#build-the-region)
+for the regional archive. `npm run charts:puget` reproduces the older
+harbor-only configuration. See the [Shilshole guide](docs/shilshole-prototype.md) for data
 provenance and [offline packaging](docs/offline-bundle.md) for a portable ZIP.
 
 To preview the complete site, use `npm run build:site` followed by

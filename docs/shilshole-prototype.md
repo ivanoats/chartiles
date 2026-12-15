@@ -51,9 +51,9 @@ The archive is copied before the manifest is replaced. Failed builds leave the p
 
 Ivan completed the manual NOAA source checks and reported no discrepancies on September 26, 2026. The chat records completion but does not enumerate inspected features or cell-boundary checks; it is not a formal coverage audit.
 
-The Shilshole prototype was expanded into the [Puget Sound release](puget-sound-benchmark.md).
+The Shilshole prototype was expanded into the [Puget Sound release](puget-sound-release-baseline.md).
 The [coverage audit](coverage-audit.md) measures source footprints. Review of
-feature continuity and multi-scale coverage remains in the
+feature continuity across scales remains in the
 [implementation plan](implementation-plan.md).
 
 References: [NOAA downloads](https://www.charts.noaa.gov/ENCs/ENCs.shtml), [GDAL S-57](https://gdal.org/en/stable/drivers/vector/s57.html), [tippecanoe](https://github.com/felt/tippecanoe), [PMTiles](https://docs.protomaps.com/pmtiles/).
