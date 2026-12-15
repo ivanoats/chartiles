@@ -46,7 +46,10 @@ function reviewGroup(map, records) {
   const focus = document.createElement('button');
   focus.type = 'button';
   focus.textContent = `Show ${source_layer} on map · z${low}–${high}`;
-  focus.onclick = () => map.fitBounds(bounds, {padding: 36, maxZoom: high, duration: 0});
+  focus.onclick = () => {
+    const camera = map.cameraForBounds(bounds, {padding: 36, maxZoom: high});
+    if (camera) map.jumpTo({...camera, zoom: Math.max(low, camera.zoom)});
+  };
   group.append(focus);
   for (const record of records) {
     const key = document.createElement('code');

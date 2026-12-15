@@ -100,6 +100,19 @@ test('edge review counts locations once and opens the selected zoom range', asyn
   await expect(page).toHaveURL(/#16\/47\.6810*\/-122\.4110*$/);
 });
 
+test('a long edge opens at the minimum zoom of the selected range', async ({page}) => {
+  const records = ['US5NORTH', 'US5SOUTH'].map(cell => ({
+    reason: 'ambiguous match', source_cell: cell, source_layer: 'COALNE',
+    feature_key: `${cell}:COALNE:42`, zooms: [13, 16], location_id: 'coast',
+    bounds: [-122.51, 47.681, -122.31, 47.681],
+  }));
+  await openReview(page, records);
+  await page.getByText('1 ambiguous match · 2 review records · 1 location').click();
+  await page.getByRole('button', {name: 'Show COALNE on map · z13–16'}).click();
+  await expect(page.locator('#zoom-hint')).toContainText('Zoom 13.0');
+  await expect(page).toHaveURL(/#13\/47\.6810*\/-122\.410*$/);
+});
+
 test('legacy edge records show keys without guessing locations', async ({page}) => {
   await openReview(page, [{reason: 'ambiguous match', feature_key: 'US5WEST:WRECKS:99', zooms: [13, 16]}]);
   await page.getByText(/locations unavailable/).click();

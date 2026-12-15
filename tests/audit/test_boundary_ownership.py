@@ -48,12 +48,23 @@ class BoundaryOwnershipTests(unittest.TestCase):
 
     def test_shared_hazard_identifier_requires_consistent_attributes(self):
         footprints = {'US5LEFT': box(0, 0, 1, 2), 'US5RIGHT': box(1, 0, 2, 2)}
-        for depth, expected in [(5.4, 1), (5.1, 2), (None, 2)]:
-            items = [feature(name, 'UWTROC', Point(1, 1), 'rock', VALSOU=value, QUASOU=['6'])
-                     for name, value in zip(footprints, (5.4, depth))]
-            layers, audit = build(footprints, items)
-            self.assertEqual(len(layers['UWTROC']), expected)
-            self.assertEqual(len(audit['edge_review']), 0 if expected == 1 else 2)
+        cases = [
+            ('UWTROC', 'VALSOU', 5.4, 5.1),
+            ('UWTROC', 'WATLEV', 3, 4),
+            ('UWTROC', 'QUASOU', ['6'], ['2']),
+            ('OBSTRN', 'CATOBS', 1, 2),
+            ('WRECKS', 'CATWRK', 1, 2),
+        ]
+        for layer, field, value, conflict in cases:
+            left = feature('US5LEFT', layer, Point(1, 1), 'hazard', **{field: value})
+            for attributes, expected in [({field: value}, 1), ({field: conflict}, 2), ({}, 2)]:
+                with self.subTest(layer=layer, field=field, right=attributes):
+                    right = feature('US5RIGHT', layer, Point(1, 1), 'hazard', **attributes)
+                    layers, audit = build(footprints, [left, right])
+                    self.assertEqual(len(layers[layer]), expected)
+                    self.assertEqual(audit['edge_duplicates_removed'], 2 - expected)
+                    self.assertEqual([row['reason'] for row in audit['edge_review']],
+                                     [] if expected == 1 else ['ambiguous match'] * 2)
 
     def test_shilshole_dimension_loss_preserves_original_point_and_line(self):
         north = 'US5SEAHK'
