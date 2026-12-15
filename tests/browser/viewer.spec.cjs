@@ -71,3 +71,37 @@ test('coverage audit can be toggled on the map', async ({page}) => {
   await button.click();
   await expect(button).toHaveAttribute('aria-pressed', 'false');
 });
+
+async function openReview(page, edgeReview) {
+  await page.route('**/charts/manifest.json', async route => {
+    const response = await route.fetch();
+    const manifest = await response.json();
+    manifest.coverage_policy = {edge_review: edgeReview};
+    await route.fulfill({response, json: manifest});
+  });
+  await page.goto('/inspect.html');
+  await page.getByRole('button', {name: 'Inspect features', exact: true}).click();
+}
+
+test('edge review counts locations once and opens the selected zoom range', async ({page}) => {
+  const records = [[11, 12], [13, 16]].flatMap(zooms =>
+    ['US4WEST', 'US4EAST'].map(cell => ({
+      reason: 'ambiguous match', source_cell: cell, source_layer: 'UWTROC',
+      feature_key: `${cell}:UWTROC:42`, zooms, location_id: 'rock',
+      bounds: [-122.411, 47.681, -122.411, 47.681],
+    })));
+  await openReview(page, [...records, {reason: 'unexpected owner'}]);
+  await page.getByText('2 ambiguous matches · 4 review records · 1 location').click();
+  const row = page.locator('.edge-review li').last();
+  await expect(row).toContainText('US4WEST:UWTROC:42');
+  await expect(row).toContainText('US4EAST:UWTROC:42');
+  await row.getByRole('button', {name: 'Show UWTROC on map · z13–16'}).click();
+  await expect(page.locator('#zoom-hint')).toContainText('Zoom 16.0');
+  await expect(page).toHaveURL(/#16\/47\.6810*\/-122\.4110*$/);
+});
+
+test('legacy edge records show keys without guessing locations', async ({page}) => {
+  await openReview(page, [{reason: 'ambiguous match', feature_key: 'US5WEST:WRECKS:99', zooms: [13, 16]}]);
+  await page.getByText(/locations unavailable/).click();
+  await expect(page.locator('.edge-review')).toContainText('US5WEST:WRECKS:99 · z13–16');
+});

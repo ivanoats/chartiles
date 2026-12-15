@@ -27,3 +27,11 @@ output {display:block;margin:1em 0}aside output {font-size:13px}
 .feature-card dd {margin:2px 0}
 .feature-card[data-kind="DEPARE"] {background:#edf6fa}
 #raw-attributes {margin:14px 0}#raw-attributes summary {cursor:pointer;font-size:13px;font-weight:600}
+
+.edge-review {font-size:13px;overflow-wrap:anywhere}
+details.edge-review {border-left:3px solid #a64a21;padding:8px 10px;margin-bottom:16px;background:#fff9ed}
+.edge-review summary {cursor:pointer;font-weight:600}
+.edge-review ol {padding-left:20px;margin:0;max-height:18rem;overflow:auto}
+.edge-review li {margin:10px 0}
+.edge-review button {background:none;border:0;padding:4px 0;margin:0;text-decoration:underline;color:#12558f;font:inherit}
+.edge-review code {display:block;margin:3px 0;font-size:11px}
