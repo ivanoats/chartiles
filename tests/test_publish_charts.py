@@ -34,3 +34,28 @@ class PublishingArgumentsTests(unittest.TestCase):
                 with self.subTest(bucket=bucket, filename=filename), self.assertRaises(ValueError):
                     publish_file(root, bucket, root/'web/public/charts'/filename, 'application/json', True)
             run.assert_not_called()
+
+    def test_release_records_upload_before_the_manifest(self):
+        import json
+        import tempfile
+        from pathlib import Path
+        from pipeline.chart_manifest import digest
+        from pipeline.publish_charts import validated_files
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            charts = root / 'web/public/charts'
+            charts.mkdir(parents=True)
+            archive = charts / 'chart.tmp'
+            archive.write_bytes(b'PMTiles\x03 test')
+            sha = digest(archive)
+            archive.rename(charts / f'{sha}.pmtiles')
+            manifest = {'sha256': sha, 'bytes': 13, 'pmtiles_url': f'./charts/{sha}.pmtiles'}
+            (charts / 'manifest.json').write_text(json.dumps(manifest))
+            (charts / 'releases.json').write_text(json.dumps([manifest]))
+            (charts / 'status.json').write_text(json.dumps({'installed_release': sha}))
+            names = [path.name for path, _ in validated_files(root)]
+        self.assertEqual(names, [f'{sha}.pmtiles', 'releases.json', 'status.json', 'manifest.json'])
+        with patch('pipeline.publish_charts.subprocess.run') as run:
+            from pipeline.publish_charts import publish_file
+            publish_file(root, 'chartiles-charts', root / 'web/public/charts/status.json', 'application/json', True)
+        self.assertIn('no-cache', run.call_args[0][0])

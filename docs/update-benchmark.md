@@ -1,5 +1,8 @@
 # Update benchmark
 
+The scheduled release run that builds on this check is described in
+[managed updates](managed-updates.md).
+
 The first check against the saved Puget Sound build found no new source revision: all 99 catalog records matched on edition, update number, issue date and compilation scale. All 99 downloaded ZIPs also matched their recorded SHA-256 hashes; uncompressed member contents matched as well. The source downloads totalled 7,977,831 bytes.
 
 The current PMTiles archive is 56,891,449 bytes. That is the measured full-replacement size for this build, not an estimate of incremental transfer cost. There is no second changed source edition yet, so archive delta size remains unmeasured. Earlier local builds changed zoom levels and tile precision and must not be treated as chart-update comparisons.

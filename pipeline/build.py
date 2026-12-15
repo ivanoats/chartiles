@@ -119,6 +119,16 @@ def apply_policy(grouped, cells, config):
 
 
 def run(config_path, snapshot=None):
+    stage, manifest = build_candidate(config_path, snapshot)
+    install(stage, manifest)
+    print(json.dumps({'bytes': manifest['bytes'], 'seconds': manifest['build_seconds'], 'counts': manifest['counts']}, indent=2))
+
+
+def build_candidate(config_path, snapshot=None, catalog=None):
+    """Build and validate into a fresh workspace; publish nothing.
+
+    `catalog` is the catalog bytes a release check already read, so the build
+    uses the revisions that were compared."""
     started = time.monotonic()
     for tool in ('ogr2ogr', 'ogrinfo', 'tippecanoe', 'tippecanoe-decode', 'tile-join'):
         if not shutil.which(tool):
@@ -129,7 +139,9 @@ def run(config_path, snapshot=None):
     stage = Path(tempfile.mkdtemp(prefix=config['name'] + '-', dir=work))
     print(f'Build workspace: {stage}', flush=True)
     catalog_path = stage / 'catalog.xml'
-    if snapshot:
+    if catalog is not None:
+        catalog_path.write_bytes(catalog)
+    elif snapshot:
         shutil.copyfile(snapshot / 'catalog.xml', catalog_path)
     else:
         download(CATALOG, catalog_path)
@@ -226,20 +238,25 @@ def run(config_path, snapshot=None):
     if policy:
         manifest['coverage_policy'] = policy
         manifest['limitations'][1] = 'No S-52 portrayal; cells are selected by usage band and compilation scale, not SCAMIN'
-    target = ROOT / 'web/public/charts'
+    (stage / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')
+    return stage, manifest
+
+
+def install(stage, manifest, target=ROOT / 'web/public/charts'):
+    """Copy a built archive into place, then switch the manifest to it last."""
     target.mkdir(parents=True, exist_ok=True)
+    sha = manifest['sha256']
     # Raster and ENC releases are independent. Keep the attachment for this region.
     current = target / 'manifest.json'
     if current.exists():
         previous = json.loads(current.read_text())
         if previous.get('region') == manifest['region'] and previous.get('raster'):
             manifest.update(schema_version=2, raster=previous['raster'])
-    shutil.copyfile(archive, target / f'{sha}.pmtiles')
+    shutil.copyfile(stage / ARCHIVE, target / f'{sha}.pmtiles')
     (stage / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')
     shutil.copyfile(stage / 'manifest.json', target / 'manifest.tmp')
     os.replace(target / 'manifest.tmp', target / 'manifest.json')
-    shutil.copyfile(stage / 'manifest.json', target / f"{config['name']}.json")
-    print(json.dumps({'bytes': manifest['bytes'], 'seconds': manifest['build_seconds'], 'counts': manifest['counts']}, indent=2))
+    shutil.copyfile(stage / 'manifest.json', target / f"{manifest['region']}.json")
 
 
 if __name__ == '__main__':

@@ -34,6 +34,7 @@ historical context.
 - [Coverage audit](coverage-audit.md) for what the coverage overlay measures.
 - [Puget Sound release baseline](puget-sound-release-baseline.md) for recorded build and package sizes and publication checks.
 - [Update benchmark](update-benchmark.md) for source revisions and replacement archive costs.
+- [Managed updates](managed-updates.md) for scheduled release runs, validation, status and rollback.
 - [tylertoo benchmark](tylertoo-benchmark.md) for the vector compiler comparison.
 
 ## Plan the next pilot

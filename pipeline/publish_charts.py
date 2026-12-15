@@ -51,6 +51,12 @@ def validated_files(root):
         for path in coverage:
             json.loads(path.read_text())
             files.append((path, 'application/geo+json' if path.suffix == '.geojson' else 'application/json'))
+    # A managed release's history and status (check_updates.py --release), when present.
+    for record in ('releases.json', 'status.json'):
+        path = charts / record
+        if path.exists():
+            json.loads(path.read_text())
+            files.append((path, 'application/json'))
     # Publish the pointer only after all of its data has uploaded successfully.
     files.append((manifest_path, 'application/json'))
     return files
@@ -59,7 +65,7 @@ def validated_files(root):
 def publish_file(root, bucket, path, content_type, upload):
     target = f'{bucket}/charts/{path.name}'
     local_file = path.relative_to(root).as_posix()
-    filename = r'(?:manifest\.json|[a-f0-9]{64}(?:\.pmtiles|-coverage\.(?:json|geojson)))'
+    filename = r'(?:manifest\.json|releases\.json|status\.json|[a-f0-9]{64}(?:\.pmtiles|-coverage\.(?:json|geojson)))'
     # Validate the complete arguments here, immediately before the CLI boundary.
     if not re.fullmatch(r'[a-z0-9][a-z0-9-]{1,61}[a-z0-9]/charts/' + filename, target):
         raise ValueError('Invalid upload target')
@@ -67,7 +73,7 @@ def publish_file(root, bucket, path, content_type, upload):
         raise ValueError('Invalid upload file')
     if content_type not in ('application/json', 'application/geo+json', 'application/octet-stream'):
         raise ValueError('Invalid content type')
-    cache = 'no-cache' if path.name == 'manifest.json' else 'public, max-age=31536000, immutable'
+    cache = 'no-cache' if path.name in ('manifest.json', 'releases.json', 'status.json') else 'public, max-age=31536000, immutable'
     command = ['npx', '--yes', 'wrangler@4.142.0', 'r2', 'object', 'put',
                target, '--remote', '--file', local_file, '--content-type', content_type,
                '--cache-control', cache]

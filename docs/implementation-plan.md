@@ -24,8 +24,8 @@ disagrees with this file, this file wins.
 | CUGOS talk and pilot materials | Deck and guides merged. Sessions and interview outcomes remain to be recorded. | [PR #12](https://github.com/ivanoats/chartiles/pull/12), [PR #13](https://github.com/ivanoats/chartiles/pull/13) |
 | Business review | Overdue, was due 2026-10-29 | [Evidence log](#evidence-log) |
 | Slice 2 — Build-time aid associations | Not started | — |
-| Slice 3 — Verified managed updates | Not started; catalog checker exists | `pipeline/check_updates.py` |
-| Slice 4 — Multi-scale coverage policy | Proposed | `pipeline/coverage_policy.py`, [coverage policy](coverage-policy.md) |
+| Slice 3 — Verified managed updates | Proposed | `pipeline/check_updates.py`, [managed updates](managed-updates.md) |
+| Slice 4 — Multi-scale coverage policy | Done, merged 2026-12-15 | [PR #17](https://github.com/ivanoats/chartiles/pull/17), [coverage policy](coverage-policy.md) |
 
 Update this table in the same pull request that changes a slice's state.
 
@@ -115,7 +115,9 @@ the manifest last. Expose installed release, source revisions, last successful
 check, coverage, and download size. Retain the prior release for rollback.
 
 Decide where the scheduled job runs and how many prior releases to retain and
-for how long. Current GitHub Actions workflows check pull requests.
+for how long. Current GitHub Actions workflows check pull requests. Proposed in
+[managed updates](managed-updates.md#choices-proposed-here): a daily GitHub
+Actions run, and two releases kept, the installed one and its predecessor.
 
 Acceptance: unchanged inputs are a no-op; missed runs catch up; incomplete catalogs
 and failed builds cannot replace a usable release; a rollback to the prior release
