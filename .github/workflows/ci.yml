@@ -22,11 +22,11 @@ jobs:
         with:
           python-version: '3.12'
       - run: npm ci --ignore-scripts
-      - run: npm test
       - name: Install coverage audit dependencies
         run: >-
           python3 -m pip install --only-binary=:all: --require-hashes
           -r pipeline/requirements-audit-ci.txt
+      - run: npm test
       - name: Run coverage audit tests
         run: python3 -m unittest discover -s tests/audit
 

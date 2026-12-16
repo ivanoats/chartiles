@@ -40,6 +40,7 @@ historical context.
 
 ## Plan the next pilot
 
+- [Puget Sound through Deception Pass](deception-pass-expansion.md) for the proposed northern trials.
 - [Implementation plan](implementation-plan.md) for current status and acceptance criteria.
 - [Business-plan review](business-plan-review.md) for assumptions that need customer evidence.
 - [Developer interviews](developer-interview-guide.md) and [sailor walkthrough](sailor-walkthrough.md) for the two pilot audiences.

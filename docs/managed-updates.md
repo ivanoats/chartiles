@@ -3,7 +3,9 @@
 Slice 3 of the [implementation plan](implementation-plan.md): a scheduled run
 that notices NOAA's revisions, builds a candidate release, validates it, and
 publishes it only when it is usable. [`pipeline/check_updates.py`](../pipeline/check_updates.py)
-implements it.
+implements it. Activate a Python environment with
+`python3 -m pip install -r pipeline/requirements-audit.txt` before running
+the release check or `npm test`. The checker uses Shapely for catalog polygons.
 
 ```bash
 python3 pipeline/check_updates.py --release pipeline/puget-sound-bands.json   # local check
@@ -28,10 +30,11 @@ withdrawn cell.
    failed one tries again.
 3. **Flag what needs review.** A selected cell that is cancelled or no longer
    listed is a withdrawal. It blocks the build, since the selection has to
-   change. Active cells of the selection's usage bands whose catalog footprint
-   meets the region, and which are not selected, are listed as newly relevant
-   once, the first time they appear. They do not block anything: adding a cell
-   is a selection review, as the [update benchmark](update-benchmark.md) says.
+   change. For active unselected cells in the same usage bands, the checker
+   intersects catalog polygons with the region, subtracting interior rings.
+   Positive area counts as overlap. A shared edge or corner alone counts as
+   adjacency. Neither changes the selection or triggers a build. Confirm
+   candidates against actual ENC coverage before adding them.
 4. **Do nothing when nothing changed.** With the same revisions and the same
    selection, nothing is downloaded or built, and the store is unchanged apart
    from `status.json`.
@@ -59,7 +62,15 @@ withdrawn cell.
 | `coverage` | the region, its bounds and the number of cells |
 | `download_bytes` | the archive's size: what a client downloads, since updates replace the whole archive |
 | `previous_release` | the release a rollback returns to |
+| `relevant_unselected` | all current unselected overlaps |
+| `adjacent_unselected` | all current boundary-only contacts |
 | `last_attempt` | when the last run happened, its outcome, the changed cells, withdrawals, newly relevant cells and the archive delta |
+
+`last_attempt.newly_relevant` and `last_attempt.newly_adjacent` list cells
+entering each category since the previous saved check. On upgrade, the five
+[northern neighbors](deception-pass-expansion.md) move out of the old
+overlap list and appear once as adjacent. A later change from touching to
+overlapping appears as newly relevant.
 
 `last_attempt.changed_cells` lists the catalog fields that changed for each source
 cell. `last_attempt.archive` compares the archive itself: the previous and new
