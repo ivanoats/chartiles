@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
@@ -21,6 +22,15 @@ except ImportError:
 ROOT = Path(__file__).resolve().parents[1]
 CATALOG = 'https://www.charts.noaa.gov/ENCs/ENCProdCat.xml'
 ARCHIVE = 'chart.pmtiles'
+MANIFEST = 'manifest.json'
+
+
+def config_file(path):
+    """A config named on the command line: a JSON file inside the repository."""
+    resolved = Path(path).resolve()
+    if resolved.suffix != '.json' or not resolved.is_relative_to(ROOT) or not resolved.is_file():
+        raise SystemExit(f'Config must be a JSON file inside {ROOT}: {path}')
+    return resolved
 
 
 def digest(path):
@@ -136,57 +146,32 @@ def build_summary(manifest):
 
 
 def run(config_path, snapshot=None):
+    stage, manifest = build_candidate(config_path, snapshot)
+    install(stage, manifest)
+    print(json.dumps(build_summary(manifest), indent=2))
+
+
+def build_candidate(config_path, snapshot=None, catalog=None):
+    """Build and validate into a fresh workspace; publish nothing.
+
+    `catalog` is the catalog bytes a release check already read, so the build
+    uses the revisions that were compared."""
     started = time.monotonic()
-    for tool in ('ogr2ogr', 'ogrinfo', 'tippecanoe', 'tippecanoe-decode', 'tile-join'):
-        if not shutil.which(tool):
-            raise SystemExit(f'Missing {tool}. On macOS: brew install gdal tippecanoe')
+    require_tools()
     config = json.loads(config_path.read_text())
     work = ROOT / 'build'
     work.mkdir(exist_ok=True)
     stage = Path(tempfile.mkdtemp(prefix=config['name'] + '-', dir=work))
     print(f'Build workspace: {stage}', flush=True)
     catalog_path = stage / 'catalog.xml'
-    if snapshot:
+    if catalog is not None:
+        catalog_path.write_bytes(catalog)
+    elif snapshot:
         shutil.copyfile(snapshot / 'catalog.xml', catalog_path)
     else:
         download(CATALOG, catalog_path)
     cells = select_cells(catalog_path.read_bytes(), config)
-    env = dict(os.environ, OGR_S57_OPTIONS='UPDATES=APPLY,SPLIT_MULTIPOINT=ON,ADD_SOUNDG_DEPTH=ON')
-    # Keep original geometry dimensions and footprints until policy clipping.
-    spatial_filter = ['-spat' if config.get('coverage_policy') else '-clipsrc', *map(str, config['bounds'])]
-    grouped = {layer: [] for layer in config['layers']}
-    counts = {}
-    for cell in cells:
-        name = cell['name']
-        print(f'Downloading and extracting {name}', flush=True)
-        # Construct the known NOAA endpoint rather than trusting URLs in the catalog.
-        archive = stage / f'{name}.zip'
-        if snapshot:
-            shutil.copyfile(snapshot / f'{name}.zip', archive)
-        else:
-            download(f'https://www.charts.noaa.gov/ENCs/{name}.zip', archive)
-        cell['sha256'] = digest(archive)
-        dest = stage / name
-        extract_zip(archive, dest)
-        sources = list(dest.rglob(f'{name}.000'))
-        if len(sources) != 1:
-            raise ValueError(f'{name}: expected one base cell')
-        source = sources[0]
-        listing = subprocess.check_output(['ogrinfo', '-ro', '-so', str(source)], env=env, text=True)
-        counts[name] = {}
-        for layer in config['layers']:
-            if f': {layer} ' not in listing and not any(line.endswith(f': {layer}') for line in listing.splitlines()):
-                counts[name][layer] = 0
-                continue
-            output = stage / f'{name}-{layer}.json'
-            full_coverage = config.get('coverage_policy') and layer == 'M_COVR'
-            extent = [] if full_coverage else spatial_filter
-            subprocess.run(['ogr2ogr', '-f', 'GeoJSON', str(output), str(source), layer,
-                            *extent, '-t_srs', 'EPSG:4326'],
-                           env=env, check=True)
-            features = json.loads(output.read_text())['features']
-            grouped[layer].extend(normalize(f, name, layer) for f in features)
-            counts[name][layer] = len(features)
+    grouped, counts = extract_cells(stage, cells, config, snapshot)
     policy = None
     if config.get('coverage_policy'):
         grouped, policy = apply_policy(grouped, cells, config)
@@ -196,34 +181,7 @@ def run(config_path, snapshot=None):
     for required in ('LNDARE', 'COALNE', 'DEPARE', 'SOUNDG'):
         if not grouped[required]:
             raise ValueError(f'Empty required layer: {required}')
-    name = f"--name={config.get('label', config['name'])} inspection prototype"
-    attribution = '--attribution=NOAA ENC — experimental conversion'
-    flags = ['--no-feature-limit', '--no-tile-size-limit', '--no-line-simplification',
-             '--no-tiny-polygon-reduction', '--full-detail=16', '--drop-rate=1', '--buffer=8']
-    # tippecanoe 2.49 thins a tile's features to one a layer when they carry
-    # their own minzoom, so the policy's zoom ranges are cut apart and joined.
-    ranges = zoom_ranges(policy, config) if policy else [(config['minzoom'], config['maxzoom'])]
-    parts = []
-    with (stage / 'tippecanoe.log').open('w') as log:
-        for low, high in ranges:
-            part = stage / (f'chart.{low}-{high}.pmtiles' if policy else ARCHIVE)
-            args = ['tippecanoe', '-o', str(part), '-Z', str(low), '-z', str(high), *flags, name, attribution]
-            for layer, features in grouped.items():
-                # All zooms share the canonical M_COVR.geojson consumed by the audit.
-                suffix = f'.{low}-{high}' if policy and layer != 'M_COVR' else ''
-                path = stage / f'{layer}{suffix}.geojson'
-                inside = [without_zooms(f) for f in features if meets(f, low, high)]
-                if inside:
-                    if not path.exists():
-                        path.write_text(json.dumps({'type': 'FeatureCollection', 'features': inside}))
-                    args += ['-L', f'{layer}:{path}']
-            subprocess.run(args, check=True, stderr=log)
-            parts.append(part)
-        if policy:
-            subprocess.run(['tile-join', '-f', '-o', str(stage / ARCHIVE), '--no-tile-size-limit',
-                            name, attribution, *map(str, parts)],
-                           check=True, stderr=log)
-    archive = stage / ARCHIVE
+    archive = tile(stage, grouped, policy, config)
     deepest = {layer: [f for f in features if f.get('tippecanoe', {}).get('maxzoom', config['maxzoom']) >= config['maxzoom']]
                for layer, features in grouped.items()}
     validation = verify(archive, deepest, config['maxzoom'])
@@ -243,20 +201,140 @@ def run(config_path, snapshot=None):
     if policy:
         manifest['coverage_policy'] = policy
         manifest['limitations'][1] = 'No S-52 portrayal; cells are selected by usage band and compilation scale, not SCAMIN'
-    target = ROOT / 'web/public/charts'
+    (stage / MANIFEST).write_text(json.dumps(manifest, indent=2) + '\n')
+    return stage, manifest
+
+
+def require_tools():
+    for tool in ('ogr2ogr', 'ogrinfo', 'tippecanoe', 'tippecanoe-decode', 'tile-join'):
+        if not shutil.which(tool):
+            raise FileNotFoundError(f'Missing {tool}. On macOS: brew install gdal tippecanoe')
+
+
+def verify_revision(source, cell, env):
+    """Read the S-57 dataset identification after GDAL applies the updates."""
+    output = subprocess.check_output(['ogrinfo', '-ro', '-al', str(source), 'DSID'], env=env, text=True)
+    fields = dict(re.findall(r'DSID_(DSNM|EDTN|UPDN) [^=\n]*= (\S+)', output))
+    if (fields.get('DSNM') != cell['name'] + '.000'
+            or int(fields.get('EDTN', '-1')) != int(cell['edtn'])
+            or int(fields.get('UPDN', '-1')) != int(cell['updn'])):
+        raise ValueError(f"{cell['name']}: downloaded edition or applied update differs from catalog: {fields}")
+
+
+def extract_cells(stage, cells, config, snapshot):
+    """Fetch each cell, record its archive digest, and read its layers as GeoJSON."""
+    env = dict(os.environ, OGR_S57_OPTIONS='UPDATES=APPLY,SPLIT_MULTIPOINT=ON,ADD_SOUNDG_DEPTH=ON')
+    grouped = {layer: [] for layer in config['layers']}
+    counts = {}
+    for cell in cells:
+        name = cell['name']
+        print(f'Downloading and extracting {name}', flush=True)
+        source = fetch_cell(stage, cell, snapshot)
+        verify_revision(source, cell, env)
+        listing = subprocess.check_output(['ogrinfo', '-ro', '-so', str(source)], env=env, text=True)
+        counts[name] = {}
+        for layer in config['layers']:
+            features = read_layer(stage, name, source, layer, listing, config, env)
+            grouped[layer].extend(normalize(f, name, layer) for f in features)
+            counts[name][layer] = len(features)
+    return grouped, counts
+
+
+def fetch_cell(stage, cell, snapshot):
+    name = cell['name']
+    # Construct the known NOAA endpoint rather than trusting URLs in the catalog.
+    archive = stage / f'{name}.zip'
+    if snapshot:
+        shutil.copyfile(snapshot / f'{name}.zip', archive)
+    else:
+        download(f'https://www.charts.noaa.gov/ENCs/{name}.zip', archive)
+    cell['sha256'] = digest(archive)
+    dest = stage / name
+    extract_zip(archive, dest)
+    sources = list(dest.rglob(f'{name}.000'))
+    if len(sources) != 1:
+        raise ValueError(f'{name}: expected one base cell')
+    return sources[0]
+
+
+def read_layer(stage, name, source, layer, listing, config, env):
+    if f': {layer} ' not in listing and not any(line.endswith(f': {layer}') for line in listing.splitlines()):
+        return []
+    output = stage / f'{name}-{layer}.json'
+    # Keep original geometry dimensions and footprints until policy clipping.
+    spatial_filter = ['-spat' if config.get('coverage_policy') else '-clipsrc', *map(str, config['bounds'])]
+    full_coverage = config.get('coverage_policy') and layer == 'M_COVR'
+    extent = [] if full_coverage else spatial_filter
+    subprocess.run(['ogr2ogr', '-f', 'GeoJSON', str(output), str(source), layer,
+                    *extent, '-t_srs', 'EPSG:4326'],
+                   env=env, check=True)
+    return json.loads(output.read_text())['features']
+
+
+def tile(stage, grouped, policy, config):
+    """Run tippecanoe over the features and return the archive."""
+    name = f"--name={config.get('label', config['name'])} inspection prototype"
+    attribution = '--attribution=NOAA ENC — experimental conversion'
+    flags = ['--no-feature-limit', '--no-tile-size-limit', '--no-line-simplification',
+             '--no-tiny-polygon-reduction', '--full-detail=16', '--drop-rate=1', '--buffer=8']
+    # tippecanoe 2.49 thins a tile's features to one a layer when they carry
+    # their own minzoom, so the policy's zoom ranges are cut apart and joined.
+    ranges = zoom_ranges(policy, config) if policy else [(config['minzoom'], config['maxzoom'])]
+    parts = []
+    with (stage / 'tippecanoe.log').open('w') as log:
+        for low, high in ranges:
+            part = stage / (f'chart.{low}-{high}.pmtiles' if policy else ARCHIVE)
+            args = ['tippecanoe', '-o', str(part), '-Z', str(low), '-z', str(high), *flags, name, attribution]
+            args += layer_arguments(stage, grouped, policy, low, high)
+            subprocess.run(args, check=True, stderr=log)
+            parts.append(part)
+        if policy:
+            subprocess.run(['tile-join', '-f', '-o', str(stage / ARCHIVE), '--no-tile-size-limit',
+                            name, attribution, *map(str, parts)],
+                           check=True, stderr=log)
+    return stage / ARCHIVE
+
+
+def layer_arguments(stage, grouped, policy, low, high):
+    """Write each layer's features for one zoom range and name them to tippecanoe."""
+    args = []
+    for layer, features in grouped.items():
+        # All zooms share the canonical M_COVR.geojson consumed by the audit.
+        suffix = f'.{low}-{high}' if policy and layer != 'M_COVR' else ''
+        path = stage / f'{layer}{suffix}.geojson'
+        inside = [without_zooms(f) for f in features if meets(f, low, high)]
+        if inside:
+            if not path.exists():
+                path.write_text(json.dumps({'type': 'FeatureCollection', 'features': inside}))
+            args += ['-L', f'{layer}:{path}']
+    return args
+
+
+def atomic_copy(source, destination):
+    with tempfile.TemporaryDirectory(dir=destination.parent) as folder:
+        temporary = Path(folder) / destination.name
+        shutil.copyfile(source, temporary)
+        os.replace(temporary, destination)
+
+
+def install(stage, manifest, target=ROOT / 'web/public/charts'):
+    """Copy a built archive into place, then switch the manifest to it last."""
     target.mkdir(parents=True, exist_ok=True)
+    sha = manifest['sha256']
     # Raster and ENC releases are independent. Keep the attachment for this region.
-    current = target / 'manifest.json'
+    current = target / MANIFEST
     if current.exists():
         previous = json.loads(current.read_text())
         if previous.get('region') == manifest['region'] and previous.get('raster'):
             manifest.update(schema_version=2, raster=previous['raster'])
-    shutil.copyfile(archive, target / f'{sha}.pmtiles')
-    (stage / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')
-    shutil.copyfile(stage / 'manifest.json', target / 'manifest.tmp')
-    os.replace(target / 'manifest.tmp', target / 'manifest.json')
-    shutil.copyfile(stage / 'manifest.json', target / f"{config['name']}.json")
-    print(json.dumps(build_summary(manifest), indent=2))
+    atomic_copy(stage / ARCHIVE, target / f'{sha}.pmtiles')
+    if manifest.get('coverage_audit'):
+        for suffix in ('json', 'geojson'):
+            name = f'{sha}-coverage.{suffix}'
+            atomic_copy(stage / name, target / name)
+    (stage / MANIFEST).write_text(json.dumps(manifest, indent=2) + '\n')
+    atomic_copy(stage / MANIFEST, target / f"{manifest['region']}.json")
+    atomic_copy(stage / MANIFEST, target / MANIFEST)
 
 
 if __name__ == '__main__':
@@ -264,4 +342,4 @@ if __name__ == '__main__':
     parser.add_argument('--config', type=Path, default=ROOT / 'pipeline/shilshole.json')
     parser.add_argument('--snapshot', type=Path, help='Reuse catalog.xml and cell ZIPs from a retained build directory')
     options = parser.parse_args()
-    run(options.config, options.snapshot)
+    run(config_file(options.config), options.snapshot)

@@ -38,3 +38,15 @@ class PipelineTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 extract_zip(archive, root / 'out')
             self.assertFalse((root / 'escape').exists())
+
+    def test_downloaded_revision_must_match_catalog(self):
+        from unittest.mock import patch
+        from pipeline.build import verify_revision
+        cell = {'name': 'US5TEST', 'edtn': '2', 'updn': '3'}
+        output = 'DSID_DSNM (String) = US5TEST.000\nDSID_EDTN (String) = 2\nDSID_UPDN (String) = 3'
+        with patch('pipeline.build.subprocess.check_output', return_value=output):
+            verify_revision('test.000', cell, {})
+            for key in ('edtn', 'updn', 'name'):
+                changed = {**cell, key: '4'}
+                with self.assertRaises(ValueError):
+                    verify_revision('test.000', changed, {})

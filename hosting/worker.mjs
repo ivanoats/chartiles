@@ -36,9 +36,10 @@ export default {
       return reply(405);
     }
     const key = new URL(request.url).pathname.slice(1);
-    if (!/^charts\/(?:manifest\.json|[a-f0-9]{64}(?:\.pmtiles|-coverage\.(?:json|geojson)))$/.test(key)) {
+    if (!/^charts\/(?:(?:manifest|releases|status)\.json|[a-f0-9]{64}(?:\.pmtiles|-coverage\.(?:json|geojson)))$/.test(key)) {
       return reply(404);
     }
+    if (key === 'charts/manifest.json') headers.set('X-Chart-Records', '1');
     const metadata = await env.CHARTS.head(key);
     if (!metadata) return reply(404);
     metadata.writeHttpMetadata(headers);
