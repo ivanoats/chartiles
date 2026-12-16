@@ -1,19 +1,23 @@
 # Coverage footprint audit
 
-The current Puget Sound archive has 99 extracted coverage footprints and no positive-area overlap pairs. This is a geometric check of M_COVR footprints, not a check of feature agreement across cell edges, survey accuracy, or complete coverage of navigable water.
+The [December 15 release](puget-sound-release-baseline.md) has 120 source footprints. Their union covers the 9,612 km² rectangle including land. The audit reports 0 km² uncovered and 215 pairs with positive-area overlap. A pair counts two intersecting cells, regardless of how many features they contain.
 
-Use the **Coverage** button at the bottom left of the map. Blue lines mark individual coverage footprints; grey fill marks parts of the benchmark rectangle outside their union; magenta would mark overlaps. Areas outside the rectangle are not audited. The overlay does not enter the nautical feature inspector.
+The overlay shows all source footprints together. The [coverage policy](coverage-policy.md) separately checks the areas assigned to active cells at each zoom. Those checks passed at zooms 8–16. Magenta on the overlay therefore doesn't imply duplicate features in a tile.
+
+Use the **Coverage** button at the bottom left of the map. Blue lines mark individual coverage footprints; grey fill marks parts of the benchmark rectangle outside their union; magenta marks overlaps. Areas outside the rectangle are not audited. The overlay does not enter the nautical feature inspector.
 
 The audit subtracts CATCOV=2 exclusions from CATCOV=1 coverage within each cell, clips to the benchmark rectangle, then checks every pair for positive-area intersection. A shared edge is not an overlap. Invalid geometries and unknown categories fail the audit rather than being silently repaired. Areas use UTM zone 10N after segmentizing geographic edges; this projection is specific to the Puget Sound prototype.
 
-Uncovered areas include land. No independent land/water mask has been applied, so the audit cannot report a percentage of navigable water covered or establish that there are no water gaps. Checking source-feature continuity and the 1:12,000 / 1:22,000 boundaries remains manual follow-up.
+The rectangle includes land. No independent land/water mask has been applied, so the audit cannot report a percentage of navigable water covered or establish that there are no water gaps. Checking source-feature continuity and the 1:12,000 / 1:22,000 boundaries remains manual follow-up.
 
 ## Reproduce
+
+Start with a [successful regional build](puget-sound-release-baseline.md#build-the-region).
 
 ```bash
 python3 -m venv .venv
 .venv/bin/pip install -r pipeline/requirements-audit.txt
-.venv/bin/python pipeline/coverage.py build/puget-sound-REPLACE_WITH_BUILD_ID
+.venv/bin/python pipeline/coverage.py build/puget-sound-bands-REPLACE_WITH_BUILD_ID
 .venv/bin/python -m unittest discover -s tests/audit
 npm run build:site
 npm run test:browser

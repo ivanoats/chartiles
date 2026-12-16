@@ -7,7 +7,8 @@ maps those responsibilities to the repository.
 
 | Component | Responsibility |
 | --- | --- |
-| [`pipeline/build.py`](../../pipeline/build.py) | Selects configured NOAA cells, extracts and clips their features with GDAL, assigns source keys, compiles vector PMTiles with tippecanoe, and writes the build manifest. |
+| [`pipeline/build.py`](../../pipeline/build.py) | Selects configured NOAA cells, extracts features with GDAL, assigns source keys, compiles zoom ranges with tippecanoe and joins them with `tile-join`. Writes the manifest. |
+| [`pipeline/coverage_policy.py`](../../pipeline/coverage_policy.py) | Ranks cells, clips to usable coverage, resolves shared edges and checks the selected area at every zoom. Returns review records for the manifest. |
 | [`pipeline/verify.py`](../../pipeline/verify.py) | Reads back the highest zoom and compares extracted feature keys and sounding depths. |
 | [`pipeline/import_raster.py`](../../pipeline/import_raster.py) | Converts NOAA raster MBTiles to PMTiles and verifies sample tile payloads. |
 | [`pipeline/coverage.py`](../../pipeline/coverage.py) | Audits source coverage polygons and produces the optional vector coverage overlay. |
@@ -25,7 +26,7 @@ maps those responsibilities to the repository.
 | [`scripts/stage-site.mjs`](../../scripts/stage-site.mjs) | Stages the Vite inspection viewer and CUGOS deck in the Astro output. |
 | [`web/main.js`](../../web/main.js) | Loads the manifest, creates MapLibre sources and layers, and runs feature selection. |
 | [`web/chart-modes.js`](../../web/chart-modes.js) | Validates the raster descriptor and manages mode changes and source status. |
-| [`web/portrayal.js`](../../web/portrayal.js), [`web/coverage.js`](../../web/coverage.js) | Set inspection symbols and zoom thresholds and load the optional coverage overlay. |
+| [`web/portrayal.js`](../../web/portrayal.js), [`web/coverage.js`](../../web/coverage.js) | Set inspection symbols and zoom thresholds and show edge review records and load the optional source footprint overlay. |
 | [`web/feature-cards.mjs`](../../web/feature-cards.mjs), [`web/s57-attributes.mjs`](../../web/s57-attributes.mjs) | Render readable feature attributes, keeping raw data and source context available. |
 
 See [data flows](data-flows.md) for how these modules interact during a release.

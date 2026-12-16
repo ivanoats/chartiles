@@ -77,7 +77,7 @@ selected cell releases normally. The test suite exercises a rollback end to end.
 
 ## Choices proposed here
 
-[ADR 0011](adr/0011-managed-chart-updates.md) explains the schedule and
+[ADR 0012](adr/0012-managed-chart-updates.md) explains the schedule and
 retention policy. The [workflow](../.github/workflows/chart-updates.yml)
 checks daily at 11:17 UTC. It keeps two releases locally and leaves older
 R2 archives alone. The Actions artifact lasts 14 days.
