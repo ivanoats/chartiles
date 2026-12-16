@@ -4,12 +4,20 @@ from pathlib import Path
 import unittest
 import xml.etree.ElementTree as ET
 import zipfile
-from pipeline.build import ARCHIVE
+from pipeline.build import ARCHIVE, ROOT, config_file
 from pipeline.chart_manifest import archive_file, digest
 from pipeline.check_updates import compare_catalog, payloads, release, rollback
 
 
 class UpdateTests(unittest.TestCase):
+    def test_a_command_line_config_is_a_json_file_in_the_repository(self):
+        self.assertEqual(config_file('pipeline/shilshole.json'), ROOT / 'pipeline/shilshole.json')
+        outside = Path(tempfile.mkdtemp()) / 'test.json'
+        outside.write_text('{}')
+        for path in (outside, ROOT / 'README.md', ROOT / 'pipeline/missing.json', 'pipeline/../../x.json'):
+            with self.assertRaises(SystemExit):
+                config_file(path)
+
     def test_revision_change_and_cancellation(self):
         source = {'name': 'US5TEST', 'edtn': '1', 'updn': '2', 'isdt': '2026-09-01', 'cscale': '12000'}
         xml = '<EncProductCatalog><cell><name>US5TEST</name><status>Active</status><edtn>1</edtn><updn>3</updn><isdt>2026-09-01</isdt><cscale>12000</cscale></cell></EncProductCatalog>'

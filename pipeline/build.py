@@ -24,6 +24,14 @@ ARCHIVE = 'chart.pmtiles'
 MANIFEST = 'manifest.json'
 
 
+def config_file(path):
+    """A config named on the command line: a JSON file inside the repository."""
+    resolved = Path(path).resolve()
+    if resolved.suffix != '.json' or not resolved.is_relative_to(ROOT) or not resolved.is_file():
+        raise SystemExit(f'Config must be a JSON file inside {ROOT}: {path}')
+    return resolved
+
+
 def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
@@ -312,4 +320,4 @@ if __name__ == '__main__':
     parser.add_argument('--config', type=Path, default=ROOT / 'pipeline/shilshole.json')
     parser.add_argument('--snapshot', type=Path, help='Reuse catalog.xml and cell ZIPs from a retained build directory')
     options = parser.parse_args()
-    run(options.config, options.snapshot)
+    run(config_file(options.config), options.snapshot)

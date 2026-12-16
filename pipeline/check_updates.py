@@ -18,10 +18,10 @@ import tempfile
 import xml.etree.ElementTree as ET
 import zipfile
 try:
-    from .build import ARCHIVE, CATALOG, MANIFEST, ROOT, download, digest
+    from .build import ARCHIVE, CATALOG, MANIFEST, ROOT, config_file, download, digest
     from .chart_manifest import archive_file, validate_version
 except ImportError:
-    from build import ARCHIVE, CATALOG, MANIFEST, ROOT, download, digest
+    from build import ARCHIVE, CATALOG, MANIFEST, ROOT, config_file, download, digest
     from chart_manifest import archive_file, validate_version
 
 REVISION_FIELDS = ('edtn', 'updn', 'isdt', 'cscale')
@@ -311,7 +311,7 @@ if __name__ == '__main__':
     parser.add_argument('--keep', type=int, default=KEEP, help='Releases retained, the installed one included')
     args = parser.parse_args()
     if args.release:
-        outcome = release(args.release, args.store, max(2, args.keep))
+        outcome = release(config_file(args.release), args.store, max(2, args.keep))
         print(json.dumps(load(args.store / STATUS), indent=2))
         sys.exit(0 if outcome in CURRENT else 1)
     elif args.rollback:
