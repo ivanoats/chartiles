@@ -11,12 +11,27 @@ sequenceDiagram
     Maintainer->>Pipeline: Build configured region
     Pipeline->>NOAA: Read catalog and download selected cells
     NOAA-->>Pipeline: Catalog and source ZIPs
-    Pipeline->>Pipeline: Extract, tile, and verify
+    Pipeline->>Pipeline: Extract features and original coverage
+    opt Coverage policy enabled
+        Pipeline->>Pipeline: Rank cells, clip features and review edges by zoom range
+        Pipeline->>Pipeline: Check selected footprints at each zoom
+    end
+    Pipeline->>Pipeline: Compile tiles and verify maximum zoom
+    opt Separate footprint audit
+        Pipeline->>Pipeline: Measure source gaps and overlaps before selection
+    end
     Pipeline-->>Maintainer: Archive and manifest
     Maintainer->>Pipeline: Authorize chart publication
     Pipeline->>R2: Upload content-addressed archives and optional audit
     Pipeline->>R2: Upload release manifest last
 ```
+
+The [Puget Sound configuration](../../pipeline/puget-sound-bands.json)
+produces ranges 8–10, 11–12 and 13–16. The build joins them into one
+archive. The manifest’s `coverage_policy` records cell priority, spans,
+checks and edge review entries. Inspect features reads those entries even
+without the [optional footprint audit](../coverage-audit.md), which is
+keyed to the vector archive hash.
 
 A rebuild can also use a retained catalog and ZIP snapshot. NOAA raster
 imagery is imported separately. The publisher verifies the referenced files

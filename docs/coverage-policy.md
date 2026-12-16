@@ -31,7 +31,7 @@ S-52 portrayal.
 
 For a shared edge within a band, the southern or western cell owns a point
 or line on that edge under [S-57 Appendix B.1 §2.2](https://docs.iho.int/iho_pubs/standard/S-57Ed3.1/20ApB1.pdf#page=8).
-Across bands, ChartTiles prefers the finer band for confirmed duplicates.
+Across bands, CharTiles prefers the finer band for confirmed duplicates.
 The build compares whole point or line geometries on footprint boundaries
 within a layer and zoom range. Removing a copy requires identical normalized
 2D geometry, matching nonempty `LNAM` and equal sounding depth where present.
@@ -109,31 +109,30 @@ joins the ranges with `tile-join`.
 
 The alternative is one cut with a per-feature `tippecanoe.minzoom`. Under
 tippecanoe 2.49 that keeps about one feature per layer per tile: 1 of 50
-test polygons at zoom 11. tippecanoe 2.79 has not been tried; if it keeps
-them all, the single cut is simpler.
+test polygons at zoom 11. The [December release](puget-sound-release-baseline.md) used
+2.79.0 with separate ranges. That build did not test the single-cut alternative.
 
-## Measured
+## Historical comparison with tippecanoe 2.49
 
 Puget Sound measurements, one NOAA snapshot of 2026-12-01, GDAL 3.8.4 and
 tippecanoe 2.49 under WSL (Ubuntu 24.04):
 
 | Build | Archive | Features at z8 / z12 / z16 | Rectangle covered |
 | --- | --- | --- | --- |
-| `puget-sound.json`, as today | 56,898,407 bytes | 57,020 / 56,921 / 172,739 | 4,578 km² of 9,612 |
+| `puget-sound.json`, harbor only | 56,898,407 bytes | 57,020 / 56,921 / 172,739 | 4,578 km² of 9,612 |
 | the same with `coverage_policy` | 56,898,341 bytes | the same | the same |
 | `puget-sound-bands.json` | 64,701,052 bytes | 5,471 / 40,748 / 338,125 | 9,612 km² (land included) |
 
 Feature counts are per tile, summed over the tiles at that zoom.
 
 - **The harbor cells.** Puget Sound's harbor cells do not overlap one
-  another, so the policy leaves today's archive as it is.
+  another, so the policy left the harbor-only counts unchanged.
 - **With all three bands.** The overview at zoom 8 carries a tenth of the
   features. The half of the rectangle that has no harbor cell gets approach
   and coastal charts. The policy's own check found no overlap and no gap at
   any zoom.
 - **The identity check.** All three builds failed `verify` at zoom 16 on the
-  same sounding, today's archive included. Under tippecanoe 2.49,
+  same sounding, including the harbor-only configuration. Under tippecanoe 2.49,
   `US5SEAEI:SOUNDG:0226F061D2CCDC34:-122.6222818,47.547948,0.6` comes back
-  with its `feature_key` decoded as the number 809032167. The published
-  archive was built with 2.79 and passed, so this is likely the older
-  tippecanoe.
+  with its `feature_key` decoded as the number 809032167. The published harbor-only
+  archive passed with 2.79. The compiler version may explain the difference.

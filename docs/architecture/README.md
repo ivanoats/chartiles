@@ -21,8 +21,9 @@ R2 storage. The offline ZIP uses the same viewer with a local Python range
 server.
 
 See the [hosting runbook](../../hosting/README.md) for release commands and
-the [offline bundle guide](../offline-bundle.md) for packaging. Automated
-managed updates and a multi-scale coverage policy are future slices.
+the [offline bundle guide](../offline-bundle.md) for packaging. The [120-cell vector release](../puget-sound-release-baseline.md)
+uses [build-time coverage selection](../adr/0011-multi-scale-coverage.md).
+Managed updates remain planned.
 
 When behavior changes, update the relevant architecture view and runbook.
 When a major decision changes, record the new decision in an ADR.

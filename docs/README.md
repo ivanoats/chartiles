@@ -30,7 +30,8 @@ historical context.
 ## Measure and validate
 
 - [Shilshole prototype](shilshole-prototype.md) for the small-area build and original measurements.
-- [Puget Sound benchmark](puget-sound-benchmark.md) for regional selection, tile checks, and measurements.
+- [Coverage policy](coverage-policy.md) for zoom ranges, source selection and shared edges.
+- [Historical 99-cell Puget Sound benchmark](puget-sound-benchmark.md) for regional selection, tile checks, and measurements.
 - [Coverage audit](coverage-audit.md) for what the coverage overlay measures.
 - [Puget Sound release baseline](puget-sound-release-baseline.md) for recorded build and package sizes and publication checks.
 - [Update benchmark](update-benchmark.md) for source revisions and replacement archive costs.

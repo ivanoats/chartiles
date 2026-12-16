@@ -12,7 +12,7 @@ in its [GIS services documentation](https://www.nauticalcharts.noaa.gov/data/gis
 
 ## Import and run
 
-First build the vector region with `npm run charts:puget` if no local manifest
+First [build the 120-cell region](puget-sound-release-baseline.md#build-the-region) if no local manifest
 exists. Retain the MBTiles download and response headers for provenance:
 
 ```sh

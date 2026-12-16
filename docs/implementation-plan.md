@@ -1,6 +1,6 @@
 # Implementation plan
 
-Last revised 2026-11-16. The Puget Sound pipeline, raster display, offline
+Last revised 2026-12-15. The Puget Sound pipeline, raster display, offline
 packaging, and light and hazard inspection cards are implemented. The public
 Astro site includes a Markdown developer guide, a blog, and the CUGOS talk.
 The objective is a trustworthy inspection pilot and one external developer
@@ -25,7 +25,7 @@ disagrees with this file, this file wins.
 | Business review | Overdue, was due 2026-10-29 | [Evidence log](#evidence-log) |
 | Slice 2 — Build-time aid associations | Not started | — |
 | Slice 3 — Verified managed updates | Not started; catalog checker exists | `pipeline/check_updates.py` |
-| Slice 4 — Multi-scale coverage policy | Proposed | `pipeline/coverage_policy.py`, [coverage policy](coverage-policy.md) |
+| Slice 4 — Multi-scale coverage policy | Released 2026-12-15, manual seam review remains | [PR #17](https://github.com/ivanoats/chartiles/pull/17), [PR #19](https://github.com/ivanoats/chartiles/pull/19), [coverage policy](coverage-policy.md) |
 
 Update this table in the same pull request that changes a slice's state.
 
@@ -35,7 +35,7 @@ Update this table in the same pull request that changes a slice's state.
    action, ahead of more code.
 2. Slice 2 or Slice 3, chosen by the review (see
    [Choosing between Slice 2 and Slice 3](#choosing-between-slice-2-and-slice-3)).
-3. Slice 4, before adding usage bands or expanding geographically.
+3. Review cross-band seams before expanding geographically.
 
 ## The pilot
 
@@ -124,20 +124,16 @@ binary archive deltas. Required before promising managed updates.
 
 ## Slice 4 — Multi-scale coverage policy
 
-Define preferred-cell selection and build-time clipping before introducing more
-chart usage bands or expanding geographically. Test overlapping harbor/coastal
-cells for duplicate features, seams, and missing aids.
+The [120-cell release](puget-sound-release-baseline.md) implements deterministic
+source selection, clipping and provenance. The build checks selected areas at
+every zoom. Synthetic tests exercise shared edges and conflicting hazards.
+Keep ambiguous copies visible for review, even when they share an identifier.
 
-Fixtures: the Puget Sound harbor cells do not overlap one another, so the
-overlaps are between bands. Proposed pairs: `US5OLMBC`/`US4WA1EI` and
-`US5OLMCC`/`US4WA1FI` (harbor over approach, about 47 km² each), and
-`US4WA1FI`/`US3WA1DF` (approach over coastal, about 757 km²). The unit tests use a synthetic
-square of all three bands; see [coverage policy](coverage-policy.md).
-
-Acceptance: deterministic selection (the same inputs select the same cells on
-every run), preserved provenance, reviewed overlap fixtures, and no physical
-feature emitted from more than one cell inside a fixture's overlap. Do not claim
-that global layer zoom thresholds implement source scale.
+Manual follow-up remains for seams, missing aids and duplicate symbols.
+Proposed harbor/approach pairs are `US5OLMBC`/`US4WA1EI` and
+`US5OLMCC`/`US4WA1FI`. Compare `US4WA1FI`/`US3WA1DF` for approach/coastal.
+Record coordinates, zoom and source IDs for each discrepancy. A passing
+footprint check alone cannot establish physical feature continuity.
 
 ## Choosing between Slice 2 and Slice 3
 

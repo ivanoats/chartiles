@@ -10,7 +10,7 @@ Netlify deploy previews. Public bucket access is not required.
 
 ## Publish charts
 
-Build and validate the region locally first. Preview the upload commands:
+For Puget Sound, [build the 120-cell region](../docs/puget-sound-release-baseline.md#build-the-region) and run the separate footprint audit. Check the raster attachment before publishing. Preview the upload commands:
 
 ```sh
 python3 pipeline/publish_charts.py

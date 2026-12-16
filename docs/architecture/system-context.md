@@ -1,7 +1,8 @@
 # System context (C4 level 1)
 
 CharTiles makes selected NOAA chart features inspectable in a browser.
-The public release covers a bounded Puget Sound region. The viewer is for
+The public vector release combines 120 NOAA cells in a bounded Puget Sound
+region. NOAA raster imagery has independent coverage. The viewer is for
 experimental chart inspection and carries a not-for-navigation notice.
 
 ```mermaid
