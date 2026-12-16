@@ -35,6 +35,10 @@ Across bands, ChartTiles prefers the finer band for confirmed duplicates.
 The build compares whole point or line geometries on footprint boundaries
 within a layer and zoom range. Removing a copy requires identical normalized
 2D geometry, matching nonempty `LNAM` and equal sounding depth where present.
+For rocks, obstructions and wrecks, the reported depth (`VALSOU`), water
+level (`WATLEV`), category (`CATOBS` or `CATWRK`) and sounding quality
+(`QUASOU`) must also agree. A value present on only one copy counts as a
+disagreement. Missing or different identifiers always leave both copies.
 Different vertex sampling or partial line overlaps can leave separate copies.
 
 The manifest records retained and removed edge copies per zoom range in
@@ -44,6 +48,43 @@ ambiguous match stays in the archive with an `edge_review` entry.
 regional clipping, such as a depth contour touching the Shilshole boundary
 at a single point. A contributing cell without usable original coverage
 stops the build with its cell name.
+
+## Reviewing ambiguous matches
+
+The build summary's `ambiguous_edges` and the viewer's coverage panel count
+one match per layer, normalized geometry and zoom range. Each retained copy
+in that range is one review record. A location is one distinct normalized
+2D geometry across all layers and ranges. Two coincident rocks carried by
+two cells across two ranges give two matches, four records and one location.
+Unexpected ownership is a separate review reason.
+
+Expand the match count in the viewer and choose **Show on map** for the
+layer and zoom range. Each feature key starts with the source cell and
+layer. The manifest's `coverage_policy.edge_review` includes the bounds and
+a `location_id` derived from the normalized geometry. Older records can
+show keys and zooms without a location. Builds without an edge audit omit
+the panel.
+
+### Puget Sound comparison
+
+Using the December 12, 2026 NOAA catalog, we grouped point records from
+the 120-cell extract by layer and exact longitude and latitude before
+masking. Each pair from different cells counted once. We found 1,705 rock
+pairs, 734 obstruction pairs and 149 wreck pairs. The only three pairs
+sharing an identifier came from one wreck in three cells. The full build
+had zero ambiguous edge matches. Most coincident points lie away from edges.
+
+Of 2,588 pairs, 1,941 lacked a depth on one or both records. The other
+647 pairs agreed on depth in 640 cases and disagreed in seven. Water level
+agreed in 2,586 pairs. Sounding quality differed in 62. These comparisons
+show agreement between records. They cannot establish how many physical
+hazards the records represent.
+
+| Rock location (longitude, latitude) | Cells | Evidence |
+| --- | --- | --- |
+| −122.5717976, 47.5922734 | US4WA1GJ and US5SEAFI | Both report −1.2 m, water level 4 and quality 6, with different identifiers. |
+| −122.5058611, 47.7399444 | US3WA1DF and US4WA1HJ | Water level 3 on both charts, with depths of 5.4 m and 5.1 m. |
+| −122.8331358, 48.1399347 | US3WA1EF and US4WA1II | The first reports 0.4 m and water level 3. The second omits depth and reports water level 4. |
 
 ## Config
 

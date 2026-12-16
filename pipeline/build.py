@@ -119,10 +119,27 @@ def apply_policy(grouped, cells, config):
     return clipped, record
 
 
+def build_summary(manifest):
+    summary = {'bytes': manifest['bytes'], 'seconds': manifest['build_seconds'], 'counts': manifest['counts']}
+    reviews = manifest.get('coverage_policy', {}).get('edge_review')
+    if reviews is None:
+        return summary
+    records = [r for r in reviews if r['reason'] == 'ambiguous match']
+    located = all(r.get('location_id') for r in records)
+    summary['ambiguous_edges'] = {
+        'matches': len({(r['location_id'], r['source_layer'], tuple(r['zooms']))
+                        for r in records}) if located else None,
+        'locations': len({r['location_id'] for r in records}) if located else None,
+        'record_count': len(records),
+        'records': records,
+    }
+    return summary
+
+
 def run(config_path, snapshot=None):
     stage, manifest = build_candidate(config_path, snapshot)
     install(stage, manifest)
-    print(json.dumps({'bytes': manifest['bytes'], 'seconds': manifest['build_seconds'], 'counts': manifest['counts']}, indent=2))
+    print(json.dumps(build_summary(manifest), indent=2))
 
 
 def build_candidate(config_path, snapshot=None, catalog=None):

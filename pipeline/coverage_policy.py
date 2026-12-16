@@ -18,6 +18,7 @@ zooms. A feature keeps its source cell and feature key: clipping changes
 its geometry, never its identity.
 """
 from collections import defaultdict
+from hashlib import sha256
 
 from shapely import STRtree, force_2d, get_dimensions
 from shapely.geometry import box, mapping, shape
@@ -226,13 +227,23 @@ def excluded_edges(geometry, footprint):
     return int(x1 == x2 == west) + int(y1 == y2 == south)
 
 
+def edge_identity(props):
+    """Keep conflicting hazard descriptions available for review, even with a shared LNAM."""
+    identity = (props.get('LNAM'), props.get('depth_m'))
+    if props['source_layer'] in ('UWTROC', 'OBSTRN', 'WRECKS'):
+        for field in ('VALSOU', 'WATLEV', 'CATOBS', 'CATWRK', 'QUASOU'):
+            value = props.get(field)
+            identity += (tuple(value) if isinstance(value, list) else value,)
+    return identity
+
+
 def distinct_edge_copies(copies, priority):
     """Keep the preferred cell for each confirmed identity, including depth."""
     owners = {}
     for feature in sorted(copies, key=lambda f: priority(f['properties']['source_cell'])):
         props = feature['properties']
         name = props['source_cell']
-        identity = (props.get('LNAM'), props.get('depth_m'))
+        identity = edge_identity(props)
         if not identity[0] or owners.setdefault(identity, name) == name:
             yield feature
 
@@ -249,11 +260,22 @@ def has_preferred_neighbor(name, geometry, zoom, coverage, spans, priority):
     return False
 
 
+def review_reason(survivors, geometry, cells, coverage, spans, priority, low):
+    sources = {f['properties']['source_cell'] for f in survivors}
+    if len(sources) > 1:
+        return 'ambiguous match'
+    name = survivors[0]['properties']['source_cell']
+    if excluded_edges(geometry, cells[name]) and has_preferred_neighbor(
+            name, geometry, low, coverage, spans, priority):
+        return 'unexpected owner'
+    return None
+
+
 def resolve_edges(candidates, cells, coverage, spans, audit):
     """Compare coincident geometry within one layer and one active zoom range."""
     # plan_masks inserts spans in rank order (band, compilation scale, name).
     rank_order = {name: index for index, name in enumerate(spans)}
-    for (low, high, _), copies in candidates.items():
+    for (low, high, geometry_key), copies in candidates.items():
         geometry = shape(copies[0]['geometry'])
 
         def priority(name, edge=geometry):
@@ -262,19 +284,15 @@ def resolve_edges(candidates, cells, coverage, spans, audit):
         survivors = list(distinct_edge_copies(copies, priority))
         audit['edge_duplicates_removed'] += len(copies) - len(survivors)
         audit['edge_features_kept'] += len(survivors)
-        sources = {f['properties']['source_cell'] for f in survivors}
-        reason = None
-        if len(sources) > 1:
-            reason = 'ambiguous match'
-        else:
-            name = survivors[0]['properties']['source_cell']
-            if excluded_edges(geometry, cells[name]) and has_preferred_neighbor(
-                    name, geometry, low, coverage, spans, priority):
-                reason = 'unexpected owner'
+        reason = review_reason(survivors, geometry, cells, coverage, spans, priority, low)
         if reason:
-            audit['edge_review'].extend(
-                {'feature_key': f['properties']['feature_key'], 'zooms': [low, high], 'reason': reason}
-                for f in survivors)
+            location_id = sha256(geometry_key).hexdigest()
+            for feature in survivors:
+                props = feature['properties']
+                audit['edge_review'].append({
+                    'feature_key': props['feature_key'], 'source_cell': props['source_cell'],
+                    'source_layer': props['source_layer'], 'zooms': [low, high], 'reason': reason,
+                    'location_id': location_id, 'bounds': list(geometry.bounds)})
         yield from survivors
 
 
