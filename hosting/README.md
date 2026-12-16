@@ -35,7 +35,8 @@ npx --yes wrangler@4.142.0 deploy --config hosting/wrangler.jsonc
 ```
 
 The Worker permits GET, HEAD, and OPTIONS only, serves single byte ranges,
-and restricts access to chart archives, coverage files, and the manifest.
+and restricts access to chart archives, coverage files, the manifest,
+and the managed update records `releases.json` and `status.json`.
 It streams data rather than buffering the whole archive. Each ordinary GET
 uses an R2 metadata lookup and read. There is no shared edge cache in this
 implementation; browser caching follows the uploaded object metadata.

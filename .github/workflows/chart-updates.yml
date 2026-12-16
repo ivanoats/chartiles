@@ -7,6 +7,15 @@ on:
   schedule:
     - cron: '17 11 * * *'
   workflow_dispatch:
+    inputs:
+      bootstrap:
+        description: Start from a published manifest without managed records
+        type: boolean
+        default: false
+      dry_run:
+        description: Skip all writes to R2
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -22,7 +31,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       CHARTS_URL: ${{ vars.CHARTS_URL }}
-      CHART_CONFIG: ${{ vars.CHART_CONFIG || 'pipeline/puget-sound.json' }}
+      CHART_CONFIG: ${{ vars.CHART_CONFIG || 'pipeline/puget-sound-bands.json' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -30,12 +39,10 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
-      - name: Fetch the published release records
-        run: |
-          mkdir -p web/public/charts
-          for record in manifest.json releases.json status.json; do
-            curl -fsS "$CHARTS_URL/$record" -o "web/public/charts/$record" || rm -f "web/public/charts/$record"
-          done
+      - name: Install coverage policy dependencies
+        run: >-
+          python3 -m pip install --only-binary=:all: --require-hashes
+          -r pipeline/requirements-audit-ci.txt
       - name: Install GDAL and tippecanoe
         run: |
           sudo apt-get update
@@ -43,8 +50,10 @@ jobs:
           git clone --depth 1 --branch 2.79.0 https://github.com/felt/tippecanoe.git /tmp/tippecanoe
           make -C /tmp/tippecanoe -j"$(nproc)"
           sudo make -C /tmp/tippecanoe install
-      - name: Release run
-        run: python3 pipeline/check_updates.py --release "$CHART_CONFIG"
+      - name: Check, build and validate publication without credentials
+        run: >-
+          python3 -m pipeline.scheduled --url "$CHARTS_URL" --config "$CHART_CONFIG"
+          ${{ inputs.bootstrap && '--bootstrap' || '' }}
       - name: Keep the store
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -52,11 +61,11 @@ jobs:
           name: chart-store
           path: web/public/charts
           retention-days: 14
-      - name: Upload a new release
-        if: vars.CHARTS_UPLOAD == 'true'
+      - name: Publish verified release or check status
+        if: vars.CHARTS_UPLOAD == 'true' && !inputs.dry_run
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: |
-          outcome=$(python3 -c "import json; print(json.load(open('web/public/charts/status.json'))['last_attempt']['outcome'])")
-          if [ "$outcome" = released ]; then python3 pipeline/publish_charts.py --upload; else echo "Nothing to upload: $outcome"; fi
+        run: >-
+          python3 -m pipeline.scheduled --url "$CHARTS_URL" --config "$CHART_CONFIG"
+          --publish-prepared ${{ inputs.bootstrap && '--bootstrap' || '' }}

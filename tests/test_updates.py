@@ -1,3 +1,4 @@
+import hashlib
 import json
 import tempfile
 from pathlib import Path
@@ -97,6 +98,14 @@ class ReleaseTests(unittest.TestCase):
 
     def manifest_bytes(self):
         return (self.store / 'manifest.json').read_bytes()
+
+    def test_first_managed_release_retains_standalone_manifest(self):
+        self.run_release(catalog())
+        before = json.loads(self.manifest_bytes())
+        self.releases.unlink()
+        (self.store / 'status.json').unlink()
+        self.assertEqual(self.run_release(catalog(updn={CELLS[0]: 1})), 'released')
+        self.assertEqual(rollback(self.store), before)
 
     def test_unchanged_inputs_are_a_no_op(self):
         self.assertEqual(self.run_release(catalog()), 'released')
@@ -215,3 +224,131 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(status['coverage'], {'region': 'test', 'bounds': BOUNDS, 'cells': 2})
         self.assertEqual(set(status['source_revisions']), set(CELLS))
         self.assertEqual(status['last_successful_check'], NOW)
+
+
+class ScheduledTests(unittest.TestCase):
+    def setUp(self):
+        from unittest.mock import patch
+        from io import BytesIO
+        from urllib.error import HTTPError
+
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.config = self.root / 'region.json'
+        self.config.write_text(json.dumps({'name': 'test', 'bounds': BOUNDS, 'cells': list(CELLS)}))
+        self.builds = Builds(self.root)
+        stage, installed = self.builds(self.config, catalog())
+        raster = bytearray(127)
+        raster[:8] = b'PMTiles\x03'
+        raster[99] = 2
+        import struct
+        struct.pack_into('<iiii', raster, 102, *[int(n*1e7) for n in BOUNDS])
+        sha = hashlib.sha256(raster).hexdigest()
+        self.raster = sha + '.pmtiles'
+        installed.update(schema_version=2, raster=dict(
+            sha256=sha, pmtiles_url='./charts/' + self.raster, bytes=len(raster), bounds=BOUNDS,
+            minzoom=0, maxzoom=0, tile_size=256, tile_type='png', attribution='Test'))
+        self.initial = installed['sha256']
+        self.remote = {'manifest.json': json.dumps(installed).encode(), self.raster: bytes(raster),
+                       self.initial + '.pmtiles': (stage / ARCHIVE).read_bytes()}
+        self.sent = []
+
+        def fetch(request, timeout):
+            url = request.full_url
+            name = url.split('/')[-1]
+            if name not in self.remote:
+                raise HTTPError(url, 404, 'missing', {}, None)
+            response = BytesIO(self.remote[name])
+            response.headers = {'X-Chart-Records': '1'} if getattr(self, 'worker', False) else {}
+            return response
+
+        def send(root, bucket, path, content_type, upload):
+            self.sent.append(path.name)
+            if upload:
+                self.remote[path.name] = path.read_bytes()
+
+        self.enterContext(patch('pipeline.scheduled.urlopen', side_effect=fetch))
+        self.enterContext(patch('pipeline.scheduled.publish_file', side_effect=send))
+        self.enterContext(patch('pipeline.build.build_candidate',
+                                side_effect=lambda path, catalog: self.builds(path, catalog)))
+
+    def run_job(self, xml, bootstrap=False, undo=False):
+        from unittest.mock import patch
+        from pipeline.scheduled import prepare, publish
+        runner = Path(tempfile.mkdtemp(dir=self.root))
+        self.sent.clear()
+        with patch('pipeline.check_updates.fetch_catalog', return_value=xml):
+            result, _ = prepare('https://example.test/charts', self.config, runner / 'web/public/charts',
+                             bootstrap=bootstrap, undo=undo)
+        if result in ('unchanged', 'released', 'held', 'rolled back'):
+            publish(runner, bootstrap, upload=True)
+        return result
+
+    def test_fresh_runners_keep_raster_status_and_verified_rollback(self):
+        extra = [('US5AAAAC', -122.3, 47.7)]
+        self.assertEqual(self.run_job(catalog(extra=extra), bootstrap=True), 'unchanged')
+        self.assertEqual(self.sent, ['releases.json', 'status.json'])
+        self.assertEqual(self.run_job(catalog(extra=extra)), 'unchanged')
+        self.assertEqual(self.sent, ['status.json'])
+        status = json.loads(self.remote['status.json'])
+        self.assertEqual(status['installed_release'], self.initial)
+        self.assertEqual(status['last_attempt']['newly_relevant'], [])
+        changed = catalog(updn={CELLS[0]: 1}, extra=extra)
+        self.assertEqual(self.run_job(changed), 'released')
+        self.assertEqual(self.sent[-3:], ['releases.json', 'status.json', 'manifest.json'])
+        self.assertNotIn(self.raster, self.sent)
+        self.assertEqual(self.run_job(None, undo=True), 'rolled back')
+        self.assertEqual(json.loads(self.remote['manifest.json'])['sha256'], self.initial)
+        self.assertEqual(self.run_job(changed), 'held')
+        self.assertEqual(self.sent, ['status.json'])
+
+    def test_mismatch_or_missing_records_stop_publication(self):
+        from urllib.error import HTTPError
+        from unittest.mock import patch
+        with self.assertRaises(HTTPError):
+            self.run_job(catalog())
+        with patch('pipeline.scheduled.urlopen', side_effect=TimeoutError), self.assertRaises(TimeoutError):
+            self.run_job(catalog(), bootstrap=True)
+        for field, value in [('name', 'other'), ('cells', list(CELLS[:1])), ('bounds', [0, 0, 1, 1])]:
+            config = {'name': 'test', 'bounds': BOUNDS, 'cells': list(CELLS)}
+            config[field] = value
+            self.config.write_text(json.dumps(config))
+            self.assertEqual(self.run_job(catalog(), bootstrap=True), 'review: coverage mismatch')
+        self.assertFalse(self.sent)
+        self.assertEqual(len(self.builds.calls), 1)
+
+    def test_corrupt_raster_or_prior_archive_stops_first_update(self):
+        for name in [self.raster, self.initial + '.pmtiles']:
+            original = self.remote[name]
+            self.remote[name] = b'broken'
+            with self.assertRaises(ValueError):
+                self.run_job(catalog(updn={CELLS[0]: 1}), bootstrap=True)
+            self.assertFalse(self.sent)
+            self.remote[name] = original
+
+    def test_upload_requires_worker_support_and_unchanged_records(self):
+        from pipeline import scheduled
+        from unittest.mock import patch
+        root = self.root
+        store = root / 'web/public/charts'
+        args = ['scheduled', '--url', 'https://chartiles-data.ivanstorck.workers.dev/charts',
+                '--config', str(self.config), '--bootstrap']
+        self.enterContext(patch.object(scheduled, 'ROOT', root))
+        self.enterContext(patch.object(scheduled, 'STORE', store))
+        self.enterContext(patch.object(scheduled, 'config_file', return_value=self.config))
+        self.enterContext(patch('pipeline.check_updates.fetch_catalog', return_value=catalog()))
+        self.enterContext(patch('sys.argv', args))
+        scheduled.main()
+        self.assertNotIn('status.json', self.remote)
+        args.append('--publish-prepared')
+        with self.assertRaisesRegex(ValueError, 'Deploy the Worker'):
+            scheduled.main()
+        self.worker = True
+        original = self.remote['manifest.json']
+        self.remote['manifest.json'] = json.dumps(dict(json.loads(original), label='changed')).encode()
+        with self.assertRaisesRegex(ValueError, 'Published records changed'):
+            scheduled.main()
+        self.remote['manifest.json'] = original
+        scheduled.main()
+        self.assertIn('status.json', self.remote)

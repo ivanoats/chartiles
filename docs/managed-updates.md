@@ -6,7 +6,7 @@ publishes it only when it is usable. [`pipeline/check_updates.py`](../pipeline/c
 implements it.
 
 ```bash
-python3 pipeline/check_updates.py --release pipeline/puget-sound.json   # one scheduled run
+python3 pipeline/check_updates.py --release pipeline/puget-sound-bands.json   # local check
 python3 pipeline/check_updates.py --status                              # what is installed
 python3 pipeline/check_updates.py --rollback                            # back to the prior release
 ```
@@ -18,6 +18,7 @@ withdrawn cell.
 
 ## One run
 
+0. **Check coverage.** Stop if the installed region, bounds or ordered cell list differs from the configuration.
 1. **Read the catalog.** A catalog that does not parse, or lists fewer than 90%
    of the cells the last complete one did, is incomplete. The run stops there
    and the release is not touched.
@@ -76,20 +77,57 @@ selected cell releases normally. The test suite exercises a rollback end to end.
 
 ## Choices proposed here
 
-- **Schedule.** [`.github/workflows/chart-updates.yml`](../.github/workflows/chart-updates.yml)
-  runs daily and on demand, and only when the repository variable
-  `CHARTS_URL` names the published charts. It fetches the published
-  `manifest.json`, `releases.json` and `status.json`, runs `--release`, and
-  keeps the store as a workflow artifact. It uploads with `publish_charts.py
-  --upload` only when the variable `CHARTS_UPLOAD` is `true` and a Cloudflare
-  token is set. NOAA posts most weekdays; a daily run costs one catalog download
-  of about 10 MB when nothing changed.
-- **Retention.** Two releases: the installed one and the one a rollback returns
-  to (`--keep`). The store deletes older archives. Published archives are
-  immutable and are not deleted from R2 by this workflow; removing them is a
-  separate decision.
+[ADR 0011](adr/0011-managed-chart-updates.md) explains the schedule and
+retention policy. The [workflow](../.github/workflows/chart-updates.yml)
+checks daily at 11:17 UTC. It keeps two releases locally and leaves older
+R2 archives alone. The Actions artifact lasts 14 days.
+
+### First run and routine checks
+
+1. Leave `CHARTS_UPLOAD` off. Set `CHARTS_URL` to
+   `https://chartiles-data.ivanstorck.workers.dev/charts`. The default
+   `CHART_CONFIG` is `pipeline/puget-sound-bands.json`. Install the pinned
+   coverage dependencies as in CI for a local run.
+2. Dispatch with **bootstrap** and **dry_run** selected. Bootstrap requires a
+   valid manifest and two HTTP 404s for the absent history and status. Any
+   other fetch error stops the job. Check the region, 120 cells, raster and
+   planned writes. An unchanged check plans only the initial records.
+3. Before authorizing writes, deploy the updated Worker. Its manifest response
+   must include `X-Chart-Records: 1`. With approval, set `CHARTS_UPLOAD=true`
+   and dispatch once with **bootstrap** selected and **dry_run** cleared.
+   The upload step checks the published manifest again before writing.
+4. Verify that `releases.json` starts with the published manifest and
+   `status.json` names its digest. Leave **bootstrap** off from now on.
+   Routine unchanged and held runs write only status. Failed checks keep
+   their diagnostics in Actions. If records disagree, stop uploads and
+   reconcile them against the still-published manifest before retrying.
+
+### Rehearse a remote rollback
+
+From a clean checkout with the dependencies installed, run
+
+```bash
+python3 -m pipeline.scheduled --url "$CHARTS_URL" --config pipeline/puget-sound-bands.json --rollback
+```
+
+This downloads and verifies the retained archive, restores the manifest
+locally and prints the upload plan. Inspect the digest and held revisions.
+Only after approval, repeat the command with `--publish-prepared` added in
+the same checkout to publish the prepared files. Pause scheduled uploads
+during a manual rollback. The next check holds the rejected revisions.
 
 ## Measured
+
+On December 15, 2026, a local bootstrap dry run against the published
+120-cell Puget Sound manifest and NOAA catalog returned `unchanged`.
+It flagged `US5SEANF` through `US5SEANJ` for review. Only the initial
+history and status records appeared in the upload plan.
+
+A separate rebuild from the retained 120-cell snapshot with tippecanoe
+2.79.0 on macOS checked 52,760 feature identities at zoom 16. The local
+publication rehearsal validated the attached raster and restored the
+published vector checksum on rollback. Neither run wrote to R2.
+
 
 On 2026-12-15, with `pipeline/shilshole.json` and NOAA's live catalog, under
 WSL (Ubuntu 24.04, GDAL 3.8.4, tippecanoe 2.49.0):

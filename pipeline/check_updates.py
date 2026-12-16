@@ -1,7 +1,7 @@
 """Compare NOAA catalog revisions with a retained build, and run verified chart releases.
 
     check_updates.py build/puget-sound-ID [--verify-downloads]   compare one retained build
-    check_updates.py --release pipeline/puget-sound.json         one scheduled release run
+    check_updates.py --release pipeline/puget-sound-bands.json         one scheduled release run
     check_updates.py --rollback                                  return to the prior release
     check_updates.py --status                                    what is installed, and when it was checked
 """
@@ -195,14 +195,20 @@ def promote(store, stage, candidate, keep):
         from .build import install
     except ImportError:
         from build import install
+    installed = load(store / MANIFEST)
+    history = load(store / RELEASES, [])
+    if installed and not history:
+        history = [installed]
     install(stage, candidate, store)
-    history = [candidate] + [m for m in load(store / RELEASES, []) if m['sha256'] != candidate['sha256']]
+    history = [candidate] + [m for m in history if m['sha256'] != candidate['sha256']]
     write(store / RELEASES, history[:keep])
     retained = {m['sha256'] for m in history[:keep]}
     for dropped in history[keep:]:
         if dropped['sha256'] not in retained:
-            for path in store.glob(f"{dropped['sha256']}*"):
-                path.unlink()
+            sha = dropped['sha256']
+            if len(sha) == 64 and all(c in '0123456789abcdef' for c in sha):
+                for suffix in ('.pmtiles', '-coverage.json', '-coverage.geojson'):
+                    (store / (sha + suffix)).unlink(missing_ok=True)
 
 
 def fetch_catalog():
@@ -240,6 +246,9 @@ def release(config_path, store=STORE, keep=KEEP, build=build_from, catalog=None,
     store.mkdir(parents=True, exist_ok=True)
     status = load(store / STATUS, {})
     installed = load(store / MANIFEST)
+    if installed:
+        history = load(store / RELEASES, [])
+        status.update(installed_status(installed, history[1] if len(history) > 1 else None))
     attempt = status['last_attempt'] = {'at': now}
 
     def finish(outcome, **details):
@@ -248,6 +257,10 @@ def release(config_path, store=STORE, keep=KEEP, build=build_from, catalog=None,
             status['last_successful_check'] = now
         write(store / STATUS, status)
         return outcome
+
+    if installed and (installed['region'] != config['name'] or installed['bounds'] != config['bounds']
+                      or [s['name'] for s in installed['sources']] != list(config['cells'])):
+        return finish('review: coverage mismatch', detail='Check the region, bounds and selected cells')
 
     try:
         xml = fetch_catalog() if catalog is None else catalog
@@ -275,7 +288,8 @@ def release(config_path, store=STORE, keep=KEEP, build=build_from, catalog=None,
     except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
         return finish('build failed', detail=str(error))
     promote(store, stage, candidate, keep)
-    status.update(installed_status(candidate, installed))
+    history = load(store / RELEASES)
+    status.update(installed_status(candidate, history[1] if len(history) > 1 else None))
     status.pop('held_revisions', None)
     return finish('released', release=candidate['sha256'], archive=archive_delta(installed, candidate))
 

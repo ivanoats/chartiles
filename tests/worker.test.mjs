@@ -15,3 +15,12 @@ test('Worker preserves range and conditional request semantics', async () => {
     assert.equal(response.status, status); assert.equal(await response.text(), body);
   }
 });
+
+test('Worker advertises managed records and only serves known chart paths', async () => {
+  for (const name of ['manifest.json', 'releases.json', 'status.json', 'private.json', 'old/status.json']) {
+    const response = await worker.fetch(new Request(`https://example.test/charts/${name}`), env);
+    const allowed = ['manifest.json', 'releases.json', 'status.json'].includes(name);
+    assert.equal(response.status, allowed ? 200 : 404);
+    if (name === 'manifest.json') assert.equal(response.headers.get('X-Chart-Records'), '1');
+  }
+});
