@@ -13,6 +13,10 @@ try:
 except ImportError:
     from chart_manifest import archive_file, validate_version
 
+JSON = 'application/json'
+GEOJSON = 'application/geo+json'
+BINARY = 'application/octet-stream'
+
 
 def bucket_name(value):
     # A deliberately narrow name format prevents option prefixes and path injection.
@@ -41,24 +45,24 @@ def validated_files(root):
     validate_version(manifest)
     digest = manifest['sha256']
     archive = archive_file(charts, manifest)
-    files = [(archive, 'application/octet-stream')]
+    files = [(archive, BINARY)]
     if manifest.get('raster'):
-        files.append((archive_file(charts, manifest['raster'], raster=True), 'application/octet-stream'))
+        files.append((archive_file(charts, manifest['raster'], raster=True), BINARY))
     coverage = [charts / f'{digest}-coverage{suffix}' for suffix in ('.json', '.geojson')]
     if any(path.exists() for path in coverage):
         if not all(path.is_file() for path in coverage):
             raise SystemExit('Coverage audit requires both JSON and GeoJSON files')
         for path in coverage:
             json.loads(path.read_text())
-            files.append((path, 'application/geo+json' if path.suffix == '.geojson' else 'application/json'))
+            files.append((path, GEOJSON if path.suffix == '.geojson' else JSON))
     # A managed release's history and status (check_updates.py --release), when present.
     for record in ('releases.json', 'status.json'):
         path = charts / record
         if path.exists():
             json.loads(path.read_text())
-            files.append((path, 'application/json'))
+            files.append((path, JSON))
     # Publish the pointer only after all of its data has uploaded successfully.
-    files.append((manifest_path, 'application/json'))
+    files.append((manifest_path, JSON))
     return files
 
 
@@ -71,7 +75,7 @@ def publish_file(root, bucket, path, content_type, upload):
         raise ValueError('Invalid upload target')
     if not re.fullmatch(r'web/public/charts/' + filename, local_file):
         raise ValueError('Invalid upload file')
-    if content_type not in ('application/json', 'application/geo+json', 'application/octet-stream'):
+    if content_type not in (JSON, GEOJSON, BINARY):
         raise ValueError('Invalid content type')
     cache = 'no-cache' if path.name in ('manifest.json', 'releases.json', 'status.json') else 'public, max-age=31536000, immutable'
     command = ['npx', '--yes', 'wrangler@4.142.0', 'r2', 'object', 'put',

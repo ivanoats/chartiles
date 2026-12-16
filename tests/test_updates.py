@@ -32,6 +32,7 @@ class UpdateTests(unittest.TestCase):
 
 
 CELLS = ('US5AAAAA', 'US5AAAAB')
+NOW = '2026-12-15T09:00:00+00:00'
 BOUNDS = [-122.5, 47.5, -122.0, 48.0]
 
 
@@ -75,11 +76,12 @@ class ReleaseTests(unittest.TestCase):
     def setUp(self):
         self.folder = Path(tempfile.mkdtemp())
         self.store = self.folder / 'charts'
+        self.releases = self.store / 'releases.json'
         self.config = self.folder / 'test.json'
         self.config.write_text(json.dumps({'name': 'test', 'bounds': BOUNDS, 'cells': list(CELLS)}))
         self.builds = Builds(self.folder)
 
-    def run_release(self, xml, now='2026-12-15T09:00:00+00:00', builds=None):
+    def run_release(self, xml, now=NOW, builds=None):
         return release(self.config, self.store, build=builds or self.builds, catalog=xml, now=now)
 
     def status(self):
@@ -90,10 +92,10 @@ class ReleaseTests(unittest.TestCase):
 
     def test_unchanged_inputs_are_a_no_op(self):
         self.assertEqual(self.run_release(catalog()), 'released')
-        before = self.manifest_bytes(), (self.store / 'releases.json').read_bytes(), sorted(self.store.iterdir())
+        before = self.manifest_bytes(), self.releases.read_bytes(), sorted(self.store.iterdir())
         self.assertEqual(self.run_release(catalog(), now='2026-12-16T09:00:00+00:00'), 'unchanged')
         self.assertEqual(len(self.builds.calls), 1)
-        self.assertEqual(before, (self.manifest_bytes(), (self.store / 'releases.json').read_bytes(),
+        self.assertEqual(before, (self.manifest_bytes(), self.releases.read_bytes(),
                                   sorted(self.store.iterdir())))
         self.assertEqual(self.status()['last_successful_check'], '2026-12-16T09:00:00+00:00')
 
@@ -113,7 +115,7 @@ class ReleaseTests(unittest.TestCase):
             with self.subTest(broken=broken[-30:]):
                 self.assertEqual(self.run_release(broken, now='2026-12-17T09:00:00+00:00'), 'incomplete catalog')
                 self.assertEqual(self.manifest_bytes(), before)
-                self.assertEqual(self.status()['last_successful_check'], '2026-12-15T09:00:00+00:00')
+                self.assertEqual(self.status()['last_successful_check'], NOW)
         self.assertEqual(len(self.builds.calls), 1)
 
     def test_a_catalog_that_lost_most_of_its_cells_is_incomplete(self):
@@ -150,7 +152,7 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(self.run_release(catalog(updn={'US5AAAAA': 1})), 'held')
         self.assertEqual(len(self.builds.calls), 2)
         self.assertEqual(self.run_release(catalog(updn={'US5AAAAA': 2})), 'released')
-        kept = [m['sha256'] for m in json.loads((self.store / 'releases.json').read_text())]
+        kept = [m['sha256'] for m in json.loads(self.releases.read_text())]
         self.assertEqual(kept[1], first['sha256'])
         self.assertFalse((self.store / f"{second['sha256']}.pmtiles").exists())
 
@@ -159,7 +161,7 @@ class ReleaseTests(unittest.TestCase):
         for updn in range(3):
             self.run_release(catalog(updn={'US5AAAAA': updn}))
             shas.append(json.loads(self.manifest_bytes())['sha256'])
-        kept = [m['sha256'] for m in json.loads((self.store / 'releases.json').read_text())]
+        kept = [m['sha256'] for m in json.loads(self.releases.read_text())]
         self.assertEqual(kept, [shas[2], shas[1]])
         self.assertFalse((self.store / f'{shas[0]}.pmtiles').exists())
         self.assertTrue((self.store / f'{shas[1]}.pmtiles').exists())
@@ -204,4 +206,4 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(status['download_bytes'], manifest['bytes'])
         self.assertEqual(status['coverage'], {'region': 'test', 'bounds': BOUNDS, 'cells': 2})
         self.assertEqual(set(status['source_revisions']), set(CELLS))
-        self.assertEqual(status['last_successful_check'], '2026-12-15T09:00:00+00:00')
+        self.assertEqual(status['last_successful_check'], NOW)

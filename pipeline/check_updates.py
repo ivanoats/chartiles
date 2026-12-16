@@ -18,14 +18,16 @@ import tempfile
 import xml.etree.ElementTree as ET
 import zipfile
 try:
-    from .build import ARCHIVE, CATALOG, ROOT, download, digest
+    from .build import ARCHIVE, CATALOG, MANIFEST, ROOT, download, digest
     from .chart_manifest import archive_file, validate_version
 except ImportError:
-    from build import ARCHIVE, CATALOG, ROOT, download, digest
+    from build import ARCHIVE, CATALOG, MANIFEST, ROOT, download, digest
     from chart_manifest import archive_file, validate_version
 
 REVISION_FIELDS = ('edtn', 'updn', 'isdt', 'cscale')
 STORE = ROOT / 'web/public/charts'
+RELEASES = 'releases.json'
+STATUS = 'status.json'
 # Releases retained: the installed one and the one a rollback returns to.
 KEEP = 2
 # A catalog listing fewer than this share of the last complete one's cells is truncated.
@@ -61,7 +63,7 @@ def payloads(path):
 
 
 def check(snapshot, verify_downloads=False):
-    manifest = json.loads((snapshot / 'manifest.json').read_text())
+    manifest = json.loads((snapshot / MANIFEST).read_text())
     output = Path(tempfile.mkdtemp(prefix='update-check-', dir=snapshot.parent))
     catalog = output / 'catalog.xml'
     download(CATALOG, catalog)
@@ -194,8 +196,8 @@ def promote(store, stage, candidate, keep):
     except ImportError:
         from build import install
     install(stage, candidate, store)
-    history = [candidate] + [m for m in load(store / 'releases.json', []) if m['sha256'] != candidate['sha256']]
-    write(store / 'releases.json', history[:keep])
+    history = [candidate] + [m for m in load(store / RELEASES, []) if m['sha256'] != candidate['sha256']]
+    write(store / RELEASES, history[:keep])
     retained = {m['sha256'] for m in history[:keep]}
     for dropped in history[keep:]:
         if dropped['sha256'] not in retained:
@@ -236,15 +238,15 @@ def release(config_path, store=STORE, keep=KEEP, build=build_from, catalog=None,
     config = json.loads(Path(config_path).read_text())
     now = now or datetime.now(timezone.utc).isoformat(timespec='seconds')
     store.mkdir(parents=True, exist_ok=True)
-    status = load(store / 'status.json', {})
-    installed = load(store / 'manifest.json')
+    status = load(store / STATUS, {})
+    installed = load(store / MANIFEST)
     attempt = status['last_attempt'] = {'at': now}
 
     def finish(outcome, **details):
         attempt.update(outcome=outcome, **details)
         if outcome in CURRENT:
             status['last_successful_check'] = now
-        write(store / 'status.json', status)
+        write(store / STATUS, status)
         return outcome
 
     try:
@@ -280,7 +282,7 @@ def release(config_path, store=STORE, keep=KEEP, build=build_from, catalog=None,
 
 def rollback(store=STORE, now=None):
     """Return the store to the retained prior release, and hold its sources until NOAA revises them."""
-    history = load(store / 'releases.json', [])
+    history = load(store / RELEASES, [])
     if len(history) < 2:
         raise ValueError('No prior release is retained to roll back to')
     current, prior = history[0], history[1]
@@ -288,13 +290,13 @@ def rollback(store=STORE, now=None):
     # Raster and ENC releases are independent, as install() keeps them.
     if current.get('raster') and current.get('region') == prior.get('region'):
         prior = {**prior, 'schema_version': 2, 'raster': current['raster']}
-    write(store / 'manifest.json', prior)
-    write(store / 'releases.json', [prior, current] + history[2:])
-    status = load(store / 'status.json', {})
+    write(store / MANIFEST, prior)
+    write(store / RELEASES, [prior, current] + history[2:])
+    status = load(store / STATUS, {})
     status.update(installed_status(prior, current), held_revisions=revisions(current['sources']))
     status['last_attempt'] = {'at': now or datetime.now(timezone.utc).isoformat(timespec='seconds'),
                               'outcome': 'rolled back', 'release': prior['sha256'], 'from': current['sha256']}
-    write(store / 'status.json', status)
+    write(store / STATUS, status)
     return prior
 
 
@@ -310,12 +312,12 @@ if __name__ == '__main__':
     args = parser.parse_args()
     if args.release:
         outcome = release(args.release, args.store, max(2, args.keep))
-        print(json.dumps(load(args.store / 'status.json'), indent=2))
+        print(json.dumps(load(args.store / STATUS), indent=2))
         sys.exit(0 if outcome in CURRENT else 1)
     elif args.rollback:
         print(f"Rolled back to {rollback(args.store)['sha256']}")
     elif args.status:
-        print(json.dumps(load(args.store / 'status.json', {}), indent=2))
+        print(json.dumps(load(args.store / STATUS, {}), indent=2))
     elif args.snapshot:
         check(args.snapshot, args.verify_downloads)
     else:
