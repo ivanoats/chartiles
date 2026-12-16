@@ -23,6 +23,8 @@ def chart_request(url):
 
 
 def record(url, name, bootstrap=False, uploading=False):
+    if not re.fullmatch(r'(?:manifest|releases|status)\.json|[a-f0-9]{64}-coverage\.(?:geo)?json', name):
+        raise ValueError('Unexpected chart record name')
     try:
         with urlopen(chart_request(f'{url}/{name}'), timeout=60) as response:
             if name == MANIFEST and uploading and response.headers.get('X-Chart-Records') != '1':
@@ -84,10 +86,11 @@ def prepare(url, config, store, bootstrap=False, undo=False):
     if undo:
         if len(history) < 2:
             raise ValueError('No prior release')
-        fetch_archive(url, store, history[1])
+        previous = fetch_archive(url, store, history[1])
         if history[1].get('coverage_audit'):
+            sha = digest(previous)
             for suffix in ('json', 'geojson'):
-                name = f"{history[1]['sha256']}-coverage.{suffix}"
+                name = f'{sha}-coverage.{suffix}'
                 write(store / name, record(url, name))
         rollback(store)
         outcome = ROLLED_BACK

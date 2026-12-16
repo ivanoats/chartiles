@@ -275,7 +275,7 @@ class ReleaseTests(unittest.TestCase):
         self.assertFalse(self.builds.calls)
         with patch('pipeline.check_updates.fetch_catalog', side_effect=IncompleteRead(b'')):
             self.assertEqual(self.run_release(None), 'incomplete catalog')
-        for error in (zipfile.BadZipFile(), IncompleteRead(b''), SystemExit('missing tool')):
+        for error in (zipfile.BadZipFile(), IncompleteRead(b''), FileNotFoundError('missing tool')):
             self.assertEqual(self.run_release(catalog(), builds=Mock(side_effect=error)), 'build failed')
             self.assertEqual(self.status()['last_attempt']['outcome'], 'build failed')
 
@@ -415,6 +415,14 @@ class ScheduledTests(unittest.TestCase):
         self.remote['manifest.json'] = original
         scheduled.main()
         self.assertIn('status.json', self.remote)
+
+    def test_missing_tools_and_invalid_record_names_fail_before_publication(self):
+        from pipeline.build import require_tools
+        from pipeline.scheduled import record
+        with patch('pipeline.build.shutil.which', return_value=None), self.assertRaises(FileNotFoundError):
+            require_tools()
+        with self.assertRaises(ValueError):
+            record('https://example.test', '../private.json')
 
     def test_interrupted_download_can_retry_in_the_same_store(self):
         from pipeline.scheduled import fetch_archive

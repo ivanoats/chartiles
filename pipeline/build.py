@@ -208,7 +208,7 @@ def build_candidate(config_path, snapshot=None, catalog=None):
 def require_tools():
     for tool in ('ogr2ogr', 'ogrinfo', 'tippecanoe', 'tippecanoe-decode', 'tile-join'):
         if not shutil.which(tool):
-            raise SystemExit(f'Missing {tool}. On macOS: brew install gdal tippecanoe')
+            raise FileNotFoundError(f'Missing {tool}. On macOS: brew install gdal tippecanoe')
 
 
 def verify_revision(source, cell, env):

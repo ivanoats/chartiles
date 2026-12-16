@@ -332,7 +332,7 @@ def release(config_path, store=STORE, keep=KEEP, build=build_from, catalog=None,
         validate_candidate(stage, candidate, config, xml)
         promote(store, stage, candidate, keep)
     except (OSError, ValueError, KeyError, subprocess.SubprocessError, zipfile.BadZipFile,
-            HTTPException, SystemExit, ImportError) as error:
+            HTTPException, ImportError) as error:
         return finish('build failed', detail=str(error))
     status.update(installed_status(candidate, previous_release(store)))
     status.pop('held_revisions', None)
