@@ -1,6 +1,6 @@
 # Implementation plan
 
-Last revised 2026-12-15. The Puget Sound pipeline, raster display, offline
+Last revised 2026-12-16. The Puget Sound pipeline, raster display, offline
 packaging, and light and hazard inspection cards are implemented. The public
 Astro site includes a Markdown developer guide, a blog, and the CUGOS talk.
 The objective is a trustworthy inspection pilot and one external developer
@@ -24,8 +24,9 @@ disagrees with this file, this file wins.
 | CUGOS talk and pilot materials | Deck and guides merged. Sessions and interview outcomes remain to be recorded. | [PR #12](https://github.com/ivanoats/chartiles/pull/12), [PR #13](https://github.com/ivanoats/chartiles/pull/13) |
 | Business review | Overdue, was due 2026-10-29 | [Evidence log](#evidence-log) |
 | Slice 2 — Build-time aid associations | Not started | — |
-| Slice 3 — Verified managed updates | Proposed | `pipeline/check_updates.py`, [managed updates](managed-updates.md) |
+| Slice 3 — Verified managed updates | Merged, bootstrap dry run passed, uploads off | `pipeline/check_updates.py`, [managed updates](managed-updates.md) |
 | Slice 4 — Multi-scale coverage policy | Released 2026-12-15, manual seam review remains | [PR #17](https://github.com/ivanoats/chartiles/pull/17), [PR #19](https://github.com/ivanoats/chartiles/pull/19), [coverage policy](coverage-policy.md) |
+| Northern expansion | Proposed, 120-cell selection unchanged | [Deception Pass trials](deception-pass-expansion.md) |
 
 Update this table in the same pull request that changes a slice's state.
 

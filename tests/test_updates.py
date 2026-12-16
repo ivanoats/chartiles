@@ -8,7 +8,7 @@ import xml.etree.ElementTree as ET
 import zipfile
 from pipeline.build import ARCHIVE, ROOT, config_file
 from pipeline.chart_manifest import archive_file, digest
-from pipeline.check_updates import compare_catalog, payloads, release, rollback
+from pipeline.check_updates import classify_unselected, compare_catalog, payloads, release, rollback
 
 
 class UpdateTests(unittest.TestCase):
@@ -215,6 +215,50 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(self.status()['last_attempt']['newly_relevant'], ['US5AAAAC'])
         self.run_release(catalog(extra=[outside, coastal, new]))
         self.assertEqual(self.status()['last_attempt']['newly_relevant'], [])
+
+    def test_adjacent_cells_migrate_from_legacy_status_and_do_not_trigger_builds(self):
+        self.run_release(catalog())
+        names = ['US5SEAN' + letter for letter in 'FGHIJ']
+        status = self.status()
+        status.pop('adjacent_unselected')
+        status['relevant_unselected'] = names
+        (self.store / 'status.json').write_text(json.dumps(status))
+        touching = catalog(extra=[(name, -122.4, 48.0) for name in names])
+        self.assertEqual(self.run_release(touching), 'unchanged')
+        status = self.status()
+        self.assertEqual(status['adjacent_unselected'], names)
+        self.assertEqual(status['relevant_unselected'], [])
+        self.assertEqual(status['last_attempt']['newly_adjacent'], names)
+        self.assertEqual(status['last_attempt']['newly_relevant'], [])
+        self.run_release(touching)
+        self.assertEqual(self.status()['last_attempt']['newly_adjacent'], [])
+        shifted = catalog(extra=[(name, -122.4, 47.99999) for name in names])
+        self.assertEqual(self.run_release(shifted), 'unchanged')
+        self.assertEqual(self.status()['last_attempt']['newly_relevant'], names)
+        self.assertEqual(self.status()['adjacent_unselected'], [])
+        self.assertEqual(len(self.builds.calls), 1)
+
+    def test_catalog_geometry_distinguishes_contact_overlap_and_disjoint_panels(self):
+        def panel(points, kind='E'):
+            vertices = ''.join(f'<vertex><long>{x}</long><lat>{y}</lat></vertex>' for x, y in points)
+            return f'<panel><type>{kind}</type>{vertices}</panel>'
+
+        def entry(name, panels):
+            return ET.fromstring(f'<cell><name>{name}</name><status>Active</status><cov>{panels}</cov></cell>')
+
+        config = {'bounds': [0, 0, 1, 1], 'cells': ['US5BASE']}
+        west = panel([(-2, 0), (-1, 0), (-1, 1)])
+        east = panel([(2, 0), (3, 0), (2, 1)])
+        corner = panel([(1, 1), (2, 1), (1, 2)])
+        edge = panel([(0, 1), (1, 1), (0, 2)])
+        crossing = panel([(0, .99999), (1, 1), (0, 2)])
+        surround = panel([(-2, -2), (3, -2), (3, 3), (-2, 3)])
+        hole = panel([(-1, -1), (2, -1), (2, 2), (-1, 2)], 'I')
+        cells = [entry('US5CORNER', corner), entry('US5EDGE', edge),
+                 entry('US5CROSS', edge + crossing), entry('US5SPLIT', west + east),
+                 entry('US5HOLE', surround + hole), entry('US5BASE', crossing),
+                 entry('US5DIAG', panel([(.9, 2), (2, .9), (2, 2)]))]
+        self.assertEqual(classify_unselected(cells, config), (['US5CROSS'], ['US5CORNER', 'US5EDGE']))
 
     def test_status_says_what_is_installed(self):
         self.run_release(catalog())

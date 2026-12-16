@@ -120,25 +120,49 @@ def catalog_cells(xml, previous_count=0):
     return cells
 
 
-def footprint(cell):
-    lats = [float(v.findtext('lat')) for v in cell.iter('vertex')]
-    lons = [float(v.findtext('long')) for v in cell.iter('vertex')]
-    return (min(lons), min(lats), max(lons), max(lats)) if lats else None
+def catalog_footprint(cell):
+    """Assemble the catalog exterior panels, excluding interior rings."""
+    from shapely import Polygon, make_valid, union_all
+
+    exterior, interior = [], []
+    for panel in cell.iter('panel'):
+        points = [(float(v.findtext('long')), float(v.findtext('lat'))) for v in panel.iter('vertex')]
+        if len(points) < 3:
+            continue
+        polygon = Polygon(points)
+        if not polygon.is_valid:
+            polygon = make_valid(polygon)
+        rings = interior if panel.findtext('type') == 'I' else exterior
+        rings.append(polygon)
+    return union_all(exterior).difference(union_all(interior))
 
 
-def relevant_unselected(cells, config):
-    """Active cells of the selection's usage bands that meet the region and are not selected."""
-    bands = {name[2] for name in config['cells']}
-    west, south, east, north = config['bounds']
-    found = []
+def classify_unselected(cells, config):
+    """Separate positive-area overlap from shared edges and corners."""
+    from shapely import box
+
+    selected = set(config['cells'])
+    bands = {name[2] for name in selected}
+    region = box(*config['bounds'])
+    overlapping, adjacent = set(), set()
     for cell in cells:
         name = cell.findtext('name') or ''
-        box = footprint(cell)
-        if (name in config['cells'] or cell.findtext('status') != 'Active' or name[2:3] not in bands
-                or box is None or box[2] < west or box[0] > east or box[3] < south or box[1] > north):
+        if name in selected or cell.findtext('status') != 'Active' or name[2:3] not in bands:
             continue
-        found.append(name)
-    return sorted(found)
+        common = catalog_footprint(cell).intersection(region)
+        if common.area > 0:
+            overlapping.add(name)
+        elif not common.is_empty:
+            adjacent.add(name)
+    return sorted(overlapping), sorted(adjacent - overlapping)
+
+
+def record_candidates(status, attempt, cells, config):
+    overlaps, adjacent = classify_unselected(cells, config)
+    attempt['newly_relevant'] = sorted(set(overlaps).difference(status.get('relevant_unselected', [])))
+    attempt['newly_adjacent'] = sorted(set(adjacent).difference(status.get('adjacent_unselected', [])))
+    status['relevant_unselected'] = overlaps
+    status['adjacent_unselected'] = adjacent
 
 
 def catalog_revisions(cells, names):
@@ -310,14 +334,10 @@ def release(config_path, store=STORE, keep=KEEP, build=build_from, catalog=None,
         xml = fetch_catalog() if catalog is None else catalog
         cells = catalog_cells(xml, status.get('catalog_cells', 0))
         validate_revisions(cells, config['cells'])
-    except (IncompleteCatalog, OSError, HTTPException) as error:
+        record_candidates(status, attempt, cells, config)
+    except (ValueError, TypeError, OSError, HTTPException) as error:
         return finish('incomplete catalog', detail=str(error))
     status['catalog_cells'] = len(cells)
-    relevant = relevant_unselected(cells, config)
-    seen = status.get('relevant_unselected')
-    attempt['newly_relevant'] = relevant if seen is None else sorted(set(relevant) - set(seen))
-    status['relevant_unselected'] = relevant
-
     changed, withdrawn, selection_changed = against_installed(installed, config, xml)
     attempt.update(changed_cells=changed, withdrawn=withdrawn, selection_changed=selection_changed)
     if withdrawn:
