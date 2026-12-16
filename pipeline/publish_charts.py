@@ -1,7 +1,7 @@
 """Validate and upload the current chart bundle to R2; dry-run by default."""
 
 import argparse
-from contextlib import contextmanager, nullcontext
+from contextlib import nullcontext
 import os
 import json
 from pathlib import Path
@@ -11,8 +11,10 @@ import subprocess
 
 
 try:
+    from .publication import bucket_name, publication_lock
     from .chart_manifest import archive_file, coverage_files, revisions, validate_version
 except ImportError:
+    from publication import bucket_name, publication_lock
     from chart_manifest import archive_file, coverage_files, revisions, validate_version
 
 JSON = 'application/json'
@@ -20,30 +22,31 @@ GEOJSON = 'application/geo+json'
 BINARY = 'application/octet-stream'
 
 
-def bucket_name(value):
-    # A deliberately narrow name format prevents option prefixes and path injection.
-    if not re.fullmatch(r'[a-z0-9][a-z0-9-]{1,61}[a-z0-9]', value):
-        raise argparse.ArgumentTypeError(
-            'Bucket must be 3–63 lowercase letters, digits or hyphens, with alphanumeric ends')
-    return value
-
-
-@contextmanager
-def publication_lock(bucket):
-    """One shared R2 lock for manual and scheduled writes. Never steal a live lock."""
-    account = os.environ['CLOUDFLARE_ACCOUNT_ID']
-    if not re.fullmatch('[a-f0-9]{32}', account):
-        raise ValueError('Invalid Cloudflare account ID')
-    env = dict(os.environ, AWS_ACCESS_KEY_ID=os.environ['R2_ACCESS_KEY_ID'],
-               AWS_SECRET_ACCESS_KEY=os.environ['R2_SECRET_ACCESS_KEY'], AWS_MAX_ATTEMPTS='1')
-    env.pop('AWS_SESSION_TOKEN', None)
-    args = ['--endpoint-url', f'https://{account}.r2.cloudflarestorage.com', '--region', 'auto',
-            '--bucket', bucket_name(bucket), '--key', 'locks/chart-publication']
-    subprocess.run(['aws', 's3api', 'put-object', *args, '--if-none-match', '*'], env=env, check=True)
-    try:
-        yield
-    finally:
-        subprocess.run(['aws', 's3api', 'delete-object', *args], env=env, check=True)
+def check_baseline(remote, charts):
+    """Reject a manual upload based on a different release, even with identical tiles."""
+    current, _ = remote.read('charts/manifest.json')
+    history, _ = remote.read('charts/releases.json')
+    status, _ = remote.read('charts/status.json')
+    if current is None:
+        if history is not None or status is not None:
+            raise ValueError('Remote release records have no manifest')
+        return
+    validate_version(current)
+    if history is not None or status is not None:
+        if not history or not status:
+            raise ValueError('Incomplete remote release records')
+        validate_records(current, history, status)
+    local = json.loads((charts / 'manifest.json').read_text())
+    path = charts / 'releases.json'
+    releases = json.loads(path.read_text()) if path.exists() else [local]
+    if current != local:
+        if len(releases) > 1 and releases[1] == current:
+            return
+    elif history is None:
+        return
+    elif path.exists() and history == releases and status == json.loads((charts / 'status.json').read_text()):
+        return
+    raise ValueError('Published records changed. Refresh the local history before uploading.')
 
 
 def main():
@@ -52,8 +55,10 @@ def main():
     parser.add_argument('--upload', action='store_true', help='Write to remote R2')
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[1]
-    files = validated_files(root)
-    with publication_lock(args.bucket) if args.upload else nullcontext():
+    with publication_lock(args.bucket) if args.upload else nullcontext() as remote:
+        files = validated_files(root)
+        if args.upload:
+            check_baseline(remote, root / 'web/public/charts')
         for path, content_type in files:
             publish_file(root, args.bucket, path, content_type, args.upload)
     print('Upload complete.' if args.upload else 'Validated dry run. Use --upload to publish.')

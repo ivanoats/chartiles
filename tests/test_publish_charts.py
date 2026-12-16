@@ -63,21 +63,6 @@ class PublishingArgumentsTests(unittest.TestCase):
             publish_file(root, 'chartiles-charts', root / 'web/public/charts/status.json', 'application/json', True)
         self.assertIn('no-cache', run.call_args[0][0])
 
-    def test_shared_lock_excludes_competing_writer_and_releases_on_failure(self):
-        import subprocess
-        from pipeline.publish_charts import publication_lock
-        env = {'CLOUDFLARE_ACCOUNT_ID': 'a'*32, 'R2_ACCESS_KEY_ID': 'test', 'R2_SECRET_ACCESS_KEY': 'test'}
-        with patch.dict('os.environ', env), patch(RUN) as run:
-            with self.assertRaises(TimeoutError), publication_lock('chartiles-charts'):
-                raise TimeoutError()
-            self.assertEqual(run.call_args_list[0].args[0][-2:], ['--if-none-match', '*'])
-            self.assertIn('delete-object', run.call_args.args[0])
-            run.reset_mock()
-            run.side_effect = subprocess.CalledProcessError(1, 'aws')
-            with self.assertRaises(subprocess.CalledProcessError), publication_lock('chartiles-charts'):
-                self.fail('Competing writer acquired lock')
-            run.assert_called_once()
-
     def test_retained_archives_and_consistent_records_are_required(self):
         import json
         import tempfile

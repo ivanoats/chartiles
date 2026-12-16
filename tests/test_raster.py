@@ -69,6 +69,7 @@ class RasterTests(unittest.TestCase):
                  (Path('manifest.json'), 'application/json')]
         with patch('sys.argv',['publish_charts.py','--upload']), \
              patch('pipeline.publish_charts.publication_lock'), \
+             patch('pipeline.publish_charts.check_baseline'), \
              patch('pipeline.publish_charts.validated_files',return_value=files), \
              patch('pipeline.publish_charts.publish_file',side_effect=[None, RuntimeError('upload failed')]) as publish:
             with self.assertRaises(RuntimeError): main()
