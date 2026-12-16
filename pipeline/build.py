@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
@@ -210,6 +211,16 @@ def require_tools():
             raise SystemExit(f'Missing {tool}. On macOS: brew install gdal tippecanoe')
 
 
+def verify_revision(source, cell, env):
+    """Read the S-57 dataset identification after GDAL applies the updates."""
+    output = subprocess.check_output(['ogrinfo', '-ro', '-al', str(source), 'DSID'], env=env, text=True)
+    fields = dict(re.findall(r'DSID_(DSNM|EDTN|UPDN) [^=\n]*= (\S+)', output))
+    if (fields.get('DSNM') != cell['name'] + '.000'
+            or int(fields.get('EDTN', '-1')) != int(cell['edtn'])
+            or int(fields.get('UPDN', '-1')) != int(cell['updn'])):
+        raise ValueError(f"{cell['name']}: downloaded edition or applied update differs from catalog: {fields}")
+
+
 def extract_cells(stage, cells, config, snapshot):
     """Fetch each cell, record its archive digest, and read its layers as GeoJSON."""
     env = dict(os.environ, OGR_S57_OPTIONS='UPDATES=APPLY,SPLIT_MULTIPOINT=ON,ADD_SOUNDG_DEPTH=ON')
@@ -219,6 +230,7 @@ def extract_cells(stage, cells, config, snapshot):
         name = cell['name']
         print(f'Downloading and extracting {name}', flush=True)
         source = fetch_cell(stage, cell, snapshot)
+        verify_revision(source, cell, env)
         listing = subprocess.check_output(['ogrinfo', '-ro', '-so', str(source)], env=env, text=True)
         counts[name] = {}
         for layer in config['layers']:
@@ -298,6 +310,13 @@ def layer_arguments(stage, grouped, policy, low, high):
     return args
 
 
+def atomic_copy(source, destination):
+    with tempfile.TemporaryDirectory(dir=destination.parent) as folder:
+        temporary = Path(folder) / destination.name
+        shutil.copyfile(source, temporary)
+        os.replace(temporary, destination)
+
+
 def install(stage, manifest, target=ROOT / 'web/public/charts'):
     """Copy a built archive into place, then switch the manifest to it last."""
     target.mkdir(parents=True, exist_ok=True)
@@ -308,11 +327,14 @@ def install(stage, manifest, target=ROOT / 'web/public/charts'):
         previous = json.loads(current.read_text())
         if previous.get('region') == manifest['region'] and previous.get('raster'):
             manifest.update(schema_version=2, raster=previous['raster'])
-    shutil.copyfile(stage / ARCHIVE, target / f'{sha}.pmtiles')
+    atomic_copy(stage / ARCHIVE, target / f'{sha}.pmtiles')
+    if manifest.get('coverage_audit'):
+        for suffix in ('json', 'geojson'):
+            name = f'{sha}-coverage.{suffix}'
+            atomic_copy(stage / name, target / name)
     (stage / MANIFEST).write_text(json.dumps(manifest, indent=2) + '\n')
-    shutil.copyfile(stage / MANIFEST, target / 'manifest.tmp')
-    os.replace(target / 'manifest.tmp', target / MANIFEST)
-    shutil.copyfile(stage / MANIFEST, target / f"{manifest['region']}.json")
+    atomic_copy(stage / MANIFEST, target / f"{manifest['region']}.json")
+    atomic_copy(stage / MANIFEST, target / MANIFEST)
 
 
 if __name__ == '__main__':

@@ -8,6 +8,7 @@
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
+from http.client import HTTPException
 import hashlib
 import json
 import os
@@ -19,12 +20,11 @@ import xml.etree.ElementTree as ET
 import zipfile
 try:
     from .build import ARCHIVE, CATALOG, MANIFEST, ROOT, config_file, download, digest
-    from .chart_manifest import archive_file, validate_version
+    from .chart_manifest import REVISION_FIELDS, archive_file, coverage_files, revisions, validate_version
 except ImportError:
     from build import ARCHIVE, CATALOG, MANIFEST, ROOT, config_file, download, digest
-    from chart_manifest import archive_file, validate_version
+    from chart_manifest import REVISION_FIELDS, archive_file, coverage_files, revisions, validate_version
 
-REVISION_FIELDS = ('edtn', 'updn', 'isdt', 'cscale')
 STORE = ROOT / 'web/public/charts'
 RELEASES = 'releases.json'
 STATUS = 'status.json'
@@ -141,10 +141,6 @@ def relevant_unselected(cells, config):
     return sorted(found)
 
 
-def revisions(sources):
-    return {s['name']: {key: s.get(key) for key in REVISION_FIELDS} for s in sources}
-
-
 def catalog_revisions(cells, names):
     records = {c.findtext('name'): c for c in cells}
     return {name: {key: records[name].findtext(key) for key in REVISION_FIELDS}
@@ -163,6 +159,8 @@ def write(path, data):
 
 def validate_candidate(stage, manifest, config, xml):
     validate_version(manifest)
+    if manifest.get('coverage_audit') and not coverage_files(stage, manifest['sha256']):
+        raise ValueError('Missing candidate coverage audit')
     archive = stage / ARCHIVE
     if archive.stat().st_size != manifest['bytes'] or digest(archive) != manifest['sha256']:
         raise ValueError('Candidate archive does not match its manifest')
@@ -190,17 +188,33 @@ def archive_delta(previous, candidate):
             'identical': bool(previous) and previous['sha256'] == candidate['sha256']}
 
 
+def same_vector(left, right):
+    return all(left.get(key) == right.get(key) for key in
+               ('sha256', 'region', 'bounds', 'sources', 'built_at'))
+
+
+def reconcile(store, installed, keep):
+    history = load(store / RELEASES, [])
+    if not installed:
+        return []
+    if history and history[0] == installed:
+        return history
+    if history and same_vector(history[0], installed):
+        history = history[1:]
+    history = [installed] + history[:keep-1]
+    write(store / RELEASES, history)
+    return history
+
+
 def promote(store, stage, candidate, keep):
     try:
         from .build import install
     except ImportError:
         from build import install
     installed = load(store / MANIFEST)
-    history = load(store / RELEASES, [])
-    if installed and not history:
-        history = [installed]
+    history = reconcile(store, installed, keep)
     install(stage, candidate, store)
-    history = [candidate] + [m for m in history if m['sha256'] != candidate['sha256']]
+    history = [candidate] + history
     write(store / RELEASES, history[:keep])
     retained = {m['sha256'] for m in history[:keep]}
     for dropped in history[keep:]:
@@ -223,7 +237,18 @@ def build_from(config_path, xml):
         from .build import build_candidate
     except ImportError:
         from build import build_candidate
-    return build_candidate(Path(config_path), catalog=xml)
+    stage, candidate = build_candidate(Path(config_path), catalog=xml)
+    audit_candidate(stage, candidate)
+    return stage, candidate
+
+
+def audit_candidate(stage, candidate):
+    try:
+        from .coverage import write_audit
+    except ImportError:
+        from coverage import write_audit
+    write_audit(stage, candidate, stage)
+    candidate['coverage_audit'] = True
 
 
 def against_installed(installed, config, xml):
@@ -236,6 +261,16 @@ def against_installed(installed, config, xml):
         selection_changed = [s['name'] for s in installed['sources']] != list(config['cells'])
     configured = compare_catalog([{'name': name} for name in config['cells']], xml)[1]
     return changed, sorted(set(withdrawn) | set(configured)), selection_changed
+
+
+def validate_revisions(cells, selected):
+    for cell in cells:
+        name = cell.findtext('name')
+        if name not in selected or cell.findtext('status') != 'Active':
+            continue
+        for key in REVISION_FIELDS:
+            if not (cell.findtext(key) or '').strip():
+                raise IncompleteCatalog(f'{name}: missing {key}')
 
 
 def previous_release(store):
@@ -256,8 +291,6 @@ def release(config_path, store=STORE, keep=KEEP, build=build_from, catalog=None,
     store.mkdir(parents=True, exist_ok=True)
     status = load(store / STATUS, {})
     installed = load(store / MANIFEST)
-    if installed:
-        status.update(installed_status(installed, previous_release(store)))
     attempt = status['last_attempt'] = {'at': now}
 
     def finish(outcome, **details):
@@ -270,10 +303,14 @@ def release(config_path, store=STORE, keep=KEEP, build=build_from, catalog=None,
     if installed and not matches_coverage(installed, config):
         return finish('review: coverage mismatch', detail='Check the region, bounds and selected cells')
 
+    if installed:
+        reconcile(store, installed, keep)
+        status.update(installed_status(installed, previous_release(store)))
     try:
         xml = fetch_catalog() if catalog is None else catalog
         cells = catalog_cells(xml, status.get('catalog_cells', 0))
-    except (IncompleteCatalog, OSError) as error:
+        validate_revisions(cells, config['cells'])
+    except (IncompleteCatalog, OSError, HTTPException) as error:
         return finish('incomplete catalog', detail=str(error))
     status['catalog_cells'] = len(cells)
     relevant = relevant_unselected(cells, config)
@@ -293,9 +330,10 @@ def release(config_path, store=STORE, keep=KEEP, build=build_from, catalog=None,
     try:
         stage, candidate = build(config_path, xml)
         validate_candidate(stage, candidate, config, xml)
-    except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
+        promote(store, stage, candidate, keep)
+    except (OSError, ValueError, KeyError, subprocess.SubprocessError, zipfile.BadZipFile,
+            HTTPException, SystemExit, ImportError) as error:
         return finish('build failed', detail=str(error))
-    promote(store, stage, candidate, keep)
     status.update(installed_status(candidate, previous_release(store)))
     status.pop('held_revisions', None)
     return finish('released', release=candidate['sha256'], archive=archive_delta(installed, candidate))
@@ -306,7 +344,10 @@ def rollback(store=STORE, now=None):
     history = load(store / RELEASES, [])
     if len(history) < 2:
         raise ValueError('No prior release is retained to roll back to')
-    current, prior = history[0], history[1]
+    current, prior = load(store / MANIFEST), dict(history[1])
+    if not current or not same_vector(current, history[0]):
+        raise ValueError('Installed vector differs from history. Run a managed check before rollback')
+    prior.pop('raster', None)
     archive_file(store, prior)
     # Raster and ENC releases are independent, as install() keeps them.
     if current.get('raster') and current.get('region') == prior.get('region'):

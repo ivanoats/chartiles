@@ -148,3 +148,25 @@ active harbor cells meet the region and are not selected (`US5SEANF` to
 
 These results come from tippecanoe 2.49 under WSL. A build with 2.79 in Actions
 has not been run.
+
+## Concurrent publication and recovery
+
+Both publishers acquire the same R2 object, `locks/chart-publication`, with
+a [conditional write](https://developers.cloudflare.com/r2/api/s3/conditional-operations/).
+Only the process that creates it proceeds. The scheduled job checks its
+baseline again inside the lock. Dry runs skip the lock and all writes.
+
+For uploads, provide bucket-scoped R2 S3 credentials as `R2_ACCESS_KEY_ID`
+and `R2_SECRET_ACCESS_KEY` alongside the Cloudflare account ID and Wrangler
+token. Use AWS CLI v2 with `s3api put-object --if-none-match` support.
+The lock has no expiry. If a process dies, stop both publishers, verify
+neither is running and compare the published records before an operator
+removes the lock. Never remove it just because a run is slow.
+
+A standalone build or raster import can leave local records out of date.
+Run the managed check to reconcile them before publishing. Each release
+keeps its own source revisions even when the vector checksum repeats.
+The publisher verifies retained archives and uploads each distinct file
+once. Managed builds also install the footprint audit before switching
+the manifest. A new catalog revision during download stops the build
+if the cell's embedded edition or applied update differs.

@@ -16,7 +16,9 @@ For Puget Sound, [build the 120-cell region](../docs/puget-sound-release-baselin
 python3 pipeline/publish_charts.py
 ```
 
-Upload the current vector archive, optional raster archive and coverage audit, then update the manifest:
+Before uploading, configure the [shared publication lock](../docs/managed-updates.md#concurrent-publication-and-recovery).
+The publisher validates the managed records and retained vector archives,
+uploads the chart files and records, then switches the manifest.
 
 ```sh
 python3 pipeline/publish_charts.py --upload
@@ -25,7 +27,7 @@ python3 pipeline/publish_charts.py --upload
 The uploader verifies archive size and SHA-256 before writing anything. An
 upload failure stops publication before updating the manifest. Archives use
 content-addressed names and immutable cache headers; the manifest revalidates.
-Coverage files are optional but must be present as a pair. Old archives remain
+Managed builds require paired coverage files. Older builds may omit both. Old archives remain
 available; retention cleanup is a separate operation.
 
 ## Publish the Worker

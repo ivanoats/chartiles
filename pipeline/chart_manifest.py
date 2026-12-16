@@ -1,5 +1,6 @@
 """Shared validation for local, content-addressed chart artifacts."""
 import hashlib
+import json
 import math
 from pathlib import Path
 import re
@@ -67,3 +68,22 @@ def validate_version(manifest):
         raise ValueError('Unsupported manifest version')
     if manifest.get('raster') and manifest.get('schema_version') != 2:
         raise ValueError('Raster descriptor requires manifest version 2')
+
+
+def coverage_files(charts, sha):
+    pair = [charts/f'{sha}-coverage{suffix}' for suffix in ('.json', '.geojson')]
+    if not any(p.exists() for p in pair):
+        return []
+    if not all(p.is_file() for p in pair):
+        raise ValueError('Coverage audit requires both JSON and GeoJSON files')
+    report, geometry = [json.loads(p.read_text()) for p in pair]
+    if report.get('archive_sha256') != sha or geometry.get('type') != 'FeatureCollection':
+        raise ValueError('Coverage audit does not match the archive or expected format')
+    return pair
+
+
+REVISION_FIELDS = ('edtn', 'updn', 'isdt', 'cscale')
+
+
+def revisions(sources):
+    return {s['name']: {key: s.get(key) for key in REVISION_FIELDS} for s in sources}

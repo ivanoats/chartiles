@@ -3,13 +3,15 @@ import argparse
 import json
 import re
 import shutil
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 from .chart_manifest import archive_file, digest, validate_version
 from .check_updates import (CURRENT, MANIFEST, RELEASES, ROOT, STATUS, STORE,
                             config_file, load, release, rollback, write)
-from .publish_charts import JSON, publish_file, validated_files
+from .publish_charts import JSON, publication_lock, publish_file, validate_records, validated_files
 
 
 CHARTS_URL = 'https://chartiles-data.ivanstorck.workers.dev/charts'
@@ -47,11 +49,7 @@ def records(url, bootstrap=False, uploading=False):
             raise ValueError('Bootstrap requires both managed records to be absent')
         history = [installed]
     else:
-        if history[0] != installed or status['installed_release'] != installed['sha256']:
-            raise ValueError('Published records disagree with the manifest')
-        previous = history[1]['sha256'] if len(history) > 1 else None
-        if status['previous_release'] != previous:
-            raise ValueError('Published rollback records disagree')
+        validate_records(installed, history, status)
     return history, status or {}
 
 
@@ -70,9 +68,15 @@ def fetch_archive(url, store, item, raster=False):
         raise ValueError('Invalid archive digest')
     path = store / f'{sha}.pmtiles'
     if not path.exists():
-        with urlopen(chart_request(f'{url}/{path.name}'), timeout=180) as response, path.open('wb') as output:
-            shutil.copyfileobj(response, output)
-    return archive_file(store, item, raster=raster)
+        with TemporaryDirectory(dir=store) as folder:
+            temporary = Path(folder) / path.name
+            with urlopen(chart_request(f'{url}/{path.name}'), timeout=180) as response, temporary.open('wb') as output:
+                shutil.copyfileobj(response, output)
+            archive_file(temporary.parent, item, raster=raster)
+            temporary.replace(path)
+    else:
+        archive_file(store, item, raster=raster)
+    return path
 
 
 def prepare(url, config, store, bootstrap=False, undo=False):
@@ -81,6 +85,10 @@ def prepare(url, config, store, bootstrap=False, undo=False):
         if len(history) < 2:
             raise ValueError('No prior release')
         fetch_archive(url, store, history[1])
+        if history[1].get('coverage_audit'):
+            for suffix in ('json', 'geojson'):
+                name = f"{history[1]['sha256']}-coverage.{suffix}"
+                write(store / name, record(url, name))
         rollback(store)
         outcome = ROLLED_BACK
     else:
@@ -102,9 +110,8 @@ def publish(root, bootstrap=False, upload=False):
         files = validated_files(root)
         # The raster is already immutable in this bucket. Validate it locally
         # but don't transfer it back to R2 with every vector revision.
-        raster = load(store / MANIFEST).get('raster')
-        if raster:
-            files = [(p, t) for p, t in files if p.name != raster['sha256'] + '.pmtiles']
+        current = load(store / MANIFEST)['sha256'] + '.pmtiles'
+        files = [(p, t) for p, t in files if p.suffix != '.pmtiles' or p.name == current]
     elif outcome in ('unchanged', 'held'):
         files = [(store / STATUS, JSON)]
         if bootstrap:
@@ -135,11 +142,12 @@ def main():
         plan = load(baseline)
         if not plan or plan['url'] != url or plan['bootstrap'] != args.bootstrap or plan['rollback'] != args.rollback:
             raise ValueError('Prepare a matching dry run before publishing')
-        if list(records(url, args.bootstrap, uploading=True)) != plan['before']:
-            raise ValueError('Published records changed during this run')
-        if fingerprints() != plan['after']:
-            raise ValueError('Prepared records changed after validation')
-        publish(ROOT, bootstrap=args.bootstrap, upload=True)
+        with publication_lock('chartiles-charts'):
+            if list(records(url, args.bootstrap, uploading=True)) != plan['before']:
+                raise ValueError('Published records changed during this run')
+            if fingerprints() != plan['after']:
+                raise ValueError('Prepared records changed after validation')
+            publish(ROOT, bootstrap=args.bootstrap, upload=True)
         return
     baseline.unlink(missing_ok=True)
     outcome, before = prepare(url, config_file(args.config), STORE, bootstrap=args.bootstrap, undo=args.rollback)

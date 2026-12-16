@@ -7,23 +7,11 @@ from pathlib import Path
 import zipfile
 
 try:
-    from .chart_manifest import archive_file, digest, validate_version
+    from .chart_manifest import archive_file, coverage_files, digest, validate_version
 except ImportError:
-    from chart_manifest import archive_file, digest, validate_version
+    from chart_manifest import archive_file, coverage_files, digest, validate_version
 
 ROOT = Path(__file__).resolve().parents[1]
-
-
-def coverage_files(charts, sha):
-    pair = [charts/f'{sha}-coverage{suffix}' for suffix in ('.json', '.geojson')]
-    if not any(p.exists() for p in pair):
-        return []
-    if not all(p.is_file() for p in pair):
-        raise ValueError('Coverage audit requires both JSON and GeoJSON files')
-    report, geometry = [json.loads(p.read_text()) for p in pair]
-    if report.get('archive_sha256') != sha or geometry.get('type') != 'FeatureCollection':
-        raise ValueError('Coverage audit does not match the archive or expected format')
-    return pair
 
 
 def package(include_raster=False):

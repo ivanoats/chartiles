@@ -2,6 +2,7 @@ import hashlib
 import json
 import tempfile
 from pathlib import Path
+from unittest.mock import Mock, patch
 import unittest
 import xml.etree.ElementTree as ET
 import zipfile
@@ -226,9 +227,61 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(status['last_successful_check'], NOW)
 
 
+    def test_unchanged_check_reconciles_standalone_install(self):
+        self.run_release(catalog())
+        self.releases.unlink()
+        self.assertEqual(self.run_release(catalog()), 'unchanged')
+        first = json.loads(self.manifest_bytes())
+        self.assertEqual(json.loads(self.releases.read_text()), [first])
+        from pipeline.build import install
+        xml = catalog(updn={CELLS[0]: 1})
+        stage, second = self.builds(self.config, xml)
+        install(stage, second, self.store)
+        self.assertEqual(self.run_release(xml), 'unchanged')
+        self.assertEqual(json.loads(self.releases.read_text()), [second, first])
+
+    def test_same_archive_preserves_revisions_and_survives_copy_failure(self):
+        builds = Builds(self.folder, same_bytes=True)
+        self.run_release(catalog(), builds=builds)
+        original = json.loads(self.manifest_bytes())
+        xml = catalog(updn={CELLS[0]: 1})
+        def interrupt(source, target):
+            target.write_bytes(b'partial')
+            raise OSError('disk full')
+        with patch('pipeline.build.shutil.copyfile', side_effect=interrupt):
+            self.assertEqual(self.run_release(xml, builds=builds), 'build failed')
+        archive_file(self.store, original)
+        self.assertEqual(self.run_release(xml, builds=builds), 'released')
+        self.assertEqual(rollback(self.store), original)
+        self.assertEqual(self.run_release(xml, builds=builds), 'held')
+
+    def test_rollback_rejects_stale_vector_and_uses_installed_raster(self):
+        self.run_release(catalog())
+        self.run_release(catalog(updn={CELLS[0]: 1}))
+        current = json.loads(self.manifest_bytes())
+        path = self.store / 'manifest.json'
+        path.write_text(json.dumps(dict(current, sha256='a'*64)))
+        with self.assertRaisesRegex(ValueError, 'Installed vector'):
+            rollback(self.store)
+        path.write_text(json.dumps(dict(current, schema_version=2, raster={'date': 'new'})))
+        self.assertEqual(rollback(self.store)['raster'], {'date': 'new'})
+
+    def test_incomplete_revisions_and_expected_failures_are_recorded(self):
+        from http.client import IncompleteRead
+        for tag in ('edtn', 'updn', 'isdt', 'cscale'):
+            xml = catalog().replace(f'<{tag}>'.encode(), f'<{tag}/><other>'.encode(), 1)
+            xml = xml.replace(f'</{tag}>'.encode(), b'</other>', 1)
+            self.assertEqual(self.run_release(xml), 'incomplete catalog')
+        self.assertFalse(self.builds.calls)
+        with patch('pipeline.check_updates.fetch_catalog', side_effect=IncompleteRead(b'')):
+            self.assertEqual(self.run_release(None), 'incomplete catalog')
+        for error in (zipfile.BadZipFile(), IncompleteRead(b''), SystemExit('missing tool')):
+            self.assertEqual(self.run_release(catalog(), builds=Mock(side_effect=error)), 'build failed')
+            self.assertEqual(self.status()['last_attempt']['outcome'], 'build failed')
+
+
 class ScheduledTests(unittest.TestCase):
     def setUp(self):
-        from unittest.mock import patch
         from io import BytesIO
         from urllib.error import HTTPError
 
@@ -270,11 +323,18 @@ class ScheduledTests(unittest.TestCase):
 
         self.enterContext(patch('pipeline.scheduled.urlopen', side_effect=fetch))
         self.enterContext(patch('pipeline.scheduled.publish_file', side_effect=send))
+        def audit(stage, candidate):
+            name = candidate['sha256'] + '-coverage.'
+            (stage / (name + 'json')).write_text(json.dumps({'archive_sha256': candidate['sha256']}))
+            (stage / (name + 'geojson')).write_text(json.dumps({'type': 'FeatureCollection', 'features': []}))
+            candidate['coverage_audit'] = True
+
+        self.enterContext(patch('pipeline.check_updates.audit_candidate', side_effect=audit))
+        self.enterContext(patch('pipeline.scheduled.publication_lock'))
         self.enterContext(patch('pipeline.build.build_candidate',
                                 side_effect=lambda path, catalog: self.builds(path, catalog)))
 
     def run_job(self, xml, bootstrap=False, undo=False):
-        from unittest.mock import patch
         from pipeline.scheduled import prepare, publish
         runner = Path(tempfile.mkdtemp(dir=self.root))
         self.sent.clear()
@@ -298,6 +358,9 @@ class ScheduledTests(unittest.TestCase):
         self.assertEqual(self.run_job(changed), 'released')
         self.assertEqual(self.sent[-3:], ['releases.json', 'status.json', 'manifest.json'])
         self.assertNotIn(self.raster, self.sent)
+        sha = json.loads(self.remote['manifest.json'])['sha256']
+        self.assertIn(sha + '-coverage.json', self.sent)
+        self.assertIn(sha + '-coverage.geojson', self.sent)
         self.assertEqual(self.run_job(None, undo=True), 'rolled back')
         self.assertEqual(json.loads(self.remote['manifest.json'])['sha256'], self.initial)
         self.assertEqual(self.run_job(changed), 'held')
@@ -305,7 +368,6 @@ class ScheduledTests(unittest.TestCase):
 
     def test_mismatch_or_missing_records_stop_publication(self):
         from urllib.error import HTTPError
-        from unittest.mock import patch
         xml = catalog()
         with self.assertRaises(HTTPError):
             self.run_job(xml)
@@ -331,7 +393,6 @@ class ScheduledTests(unittest.TestCase):
 
     def test_upload_requires_worker_support_and_unchanged_records(self):
         from pipeline import scheduled
-        from unittest.mock import patch
         root = self.root
         store = root / 'web/public/charts'
         args = ['scheduled', '--url', 'https://chartiles-data.ivanstorck.workers.dev/charts',
@@ -354,3 +415,11 @@ class ScheduledTests(unittest.TestCase):
         self.remote['manifest.json'] = original
         scheduled.main()
         self.assertIn('status.json', self.remote)
+
+    def test_interrupted_download_can_retry_in_the_same_store(self):
+        from pipeline.scheduled import fetch_archive
+        manifest = json.loads(self.remote['manifest.json'])
+        with patch('pipeline.scheduled.shutil.copyfileobj', side_effect=TimeoutError), self.assertRaises(TimeoutError):
+            fetch_archive('https://example.test', self.root, manifest)
+        self.assertFalse((self.root / (self.initial + '.pmtiles')).exists())
+        self.assertTrue(fetch_archive('https://example.test', self.root, manifest).is_file())

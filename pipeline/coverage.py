@@ -46,15 +46,19 @@ def audit(features, bounds):
             'limitations': 'Coverage footprints only. Uncovered area includes land. No conclusion about water gaps, survey accuracy or feature agreement at seams.'}, {'type': 'FeatureCollection', 'features': output}
 
 
+def write_audit(snapshot, manifest, target):
+    features = json.loads((snapshot/'M_COVR.geojson').read_text())['features']
+    report, geojson = audit(features, manifest['bounds'])
+    report['archive_sha256'] = manifest['sha256']
+    for suffix, data in [('coverage.json', report), ('coverage.geojson', geojson)]:
+        (target/f"{manifest['sha256']}-{suffix}").write_text(json.dumps(data, indent=2)+'\n')
+    return report
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('snapshot', type=Path)
     args = parser.parse_args()
     manifest = json.loads((args.snapshot/'manifest.json').read_text())
-    features = json.loads((args.snapshot/'M_COVR.geojson').read_text())['features']
-    report, geojson = audit(features, manifest['bounds'])
-    report['archive_sha256'] = manifest['sha256']
     target = Path(__file__).resolve().parents[1]/'web/public/charts'
-    for suffix, data in [('coverage.json', report), ('coverage.geojson', geojson)]:
-        (target/f"{manifest['sha256']}-{suffix}").write_text(json.dumps(data, indent=2)+'\n')
-    print(json.dumps(report, indent=2))
+    print(json.dumps(write_audit(args.snapshot, manifest, target), indent=2))
