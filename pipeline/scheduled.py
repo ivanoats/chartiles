@@ -12,6 +12,10 @@ from .check_updates import (CURRENT, MANIFEST, RELEASES, ROOT, STATUS, STORE,
 from .publish_charts import JSON, publish_file, validated_files
 
 
+CHARTS_URL = 'https://chartiles-data.ivanstorck.workers.dev/charts'
+ROLLED_BACK = 'rolled back'
+
+
 def chart_request(url):
     return Request(url, headers={'User-Agent': 'ChartTiles-prototype/0.1'})
 
@@ -78,11 +82,11 @@ def prepare(url, config, store, bootstrap=False, undo=False):
             raise ValueError('No prior release')
         fetch_archive(url, store, history[1])
         rollback(store)
-        outcome = 'rolled back'
+        outcome = ROLLED_BACK
     else:
         outcome = release(config, store)
     print(json.dumps(load(store / STATUS)['last_attempt'], indent=2))
-    if outcome in ('released', 'rolled back'):
+    if outcome in ('released', ROLLED_BACK):
         # Keep a usable rollback target in the artifact, even on the first update.
         fetch_archive(url, store, history[0])
         raster = load(store / MANIFEST).get('raster')
@@ -94,7 +98,7 @@ def prepare(url, config, store, bootstrap=False, undo=False):
 def publish(root, bootstrap=False, upload=False):
     store = root / 'web/public/charts'
     outcome = load(store / STATUS)['last_attempt']['outcome']
-    if outcome in ('released', 'rolled back'):
+    if outcome in ('released', ROLLED_BACK):
         files = validated_files(root)
         # The raster is already immutable in this bucket. Validate it locally
         # but don't transfer it back to R2 with every vector revision.
@@ -123,11 +127,11 @@ def main():
     parser.add_argument('--publish-prepared', action='store_true')
     parser.add_argument('--rollback', action='store_true')
     args = parser.parse_args()
-    url = args.url.rstrip('/')
+    if args.url.rstrip('/') != CHARTS_URL:
+        raise ValueError('Check the source URL against the chartiles-charts bucket')
+    url = CHARTS_URL
     baseline = ROOT / 'build/scheduled-baseline.json'
     if args.publish_prepared:
-        if url != 'https://chartiles-data.ivanstorck.workers.dev/charts':
-            raise ValueError('Check the source URL against the chartiles-charts bucket')
         plan = load(baseline)
         if not plan or plan['url'] != url or plan['bootstrap'] != args.bootstrap or plan['rollback'] != args.rollback:
             raise ValueError('Prepare a matching dry run before publishing')
@@ -139,12 +143,12 @@ def main():
         return
     baseline.unlink(missing_ok=True)
     outcome, before = prepare(url, config_file(args.config), STORE, bootstrap=args.bootstrap, undo=args.rollback)
-    if outcome not in CURRENT and outcome != 'rolled back':
+    if outcome not in CURRENT and outcome != ROLLED_BACK:
         raise SystemExit(1)
     publish(ROOT, bootstrap=args.bootstrap)
     baseline.parent.mkdir(exist_ok=True)
-    write(baseline, dict(url=url, bootstrap=args.bootstrap, rollback=args.rollback,
-                         before=before, after=fingerprints()))
+    write(baseline, {'url': url, 'bootstrap': args.bootstrap, 'rollback': args.rollback,
+                     'before': before, 'after': fingerprints()})
 
 
 if __name__ == '__main__':

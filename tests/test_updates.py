@@ -306,10 +306,11 @@ class ScheduledTests(unittest.TestCase):
     def test_mismatch_or_missing_records_stop_publication(self):
         from urllib.error import HTTPError
         from unittest.mock import patch
+        xml = catalog()
         with self.assertRaises(HTTPError):
-            self.run_job(catalog())
+            self.run_job(xml)
         with patch('pipeline.scheduled.urlopen', side_effect=TimeoutError), self.assertRaises(TimeoutError):
-            self.run_job(catalog(), bootstrap=True)
+            self.run_job(xml, bootstrap=True)
         for field, value in [('name', 'other'), ('cells', list(CELLS[:1])), ('bounds', [0, 0, 1, 1])]:
             config = {'name': 'test', 'bounds': BOUNDS, 'cells': list(CELLS)}
             config[field] = value
@@ -322,8 +323,9 @@ class ScheduledTests(unittest.TestCase):
         for name in [self.raster, self.initial + '.pmtiles']:
             original = self.remote[name]
             self.remote[name] = b'broken'
+            changed = catalog(updn={CELLS[0]: 1})
             with self.assertRaises(ValueError):
-                self.run_job(catalog(updn={CELLS[0]: 1}), bootstrap=True)
+                self.run_job(changed, bootstrap=True)
             self.assertFalse(self.sent)
             self.remote[name] = original
 

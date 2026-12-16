@@ -238,6 +238,16 @@ def against_installed(installed, config, xml):
     return changed, sorted(set(withdrawn) | set(configured)), selection_changed
 
 
+def previous_release(store):
+    history = load(store / RELEASES, [])
+    return history[1] if len(history) > 1 else None
+
+
+def matches_coverage(installed, config):
+    return (installed['region'] == config['name'] and installed['bounds'] == config['bounds']
+            and [s['name'] for s in installed['sources']] == list(config['cells']))
+
+
 def release(config_path, store=STORE, keep=KEEP, build=build_from, catalog=None, now=None):
     """One run: check the catalog and, when the selected sources changed, build,
     validate and publish a release. Returns the outcome recorded in status.json."""
@@ -247,8 +257,7 @@ def release(config_path, store=STORE, keep=KEEP, build=build_from, catalog=None,
     status = load(store / STATUS, {})
     installed = load(store / MANIFEST)
     if installed:
-        history = load(store / RELEASES, [])
-        status.update(installed_status(installed, history[1] if len(history) > 1 else None))
+        status.update(installed_status(installed, previous_release(store)))
     attempt = status['last_attempt'] = {'at': now}
 
     def finish(outcome, **details):
@@ -258,8 +267,7 @@ def release(config_path, store=STORE, keep=KEEP, build=build_from, catalog=None,
         write(store / STATUS, status)
         return outcome
 
-    if installed and (installed['region'] != config['name'] or installed['bounds'] != config['bounds']
-                      or [s['name'] for s in installed['sources']] != list(config['cells'])):
+    if installed and not matches_coverage(installed, config):
         return finish('review: coverage mismatch', detail='Check the region, bounds and selected cells')
 
     try:
@@ -288,8 +296,7 @@ def release(config_path, store=STORE, keep=KEEP, build=build_from, catalog=None,
     except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
         return finish('build failed', detail=str(error))
     promote(store, stage, candidate, keep)
-    history = load(store / RELEASES)
-    status.update(installed_status(candidate, history[1] if len(history) > 1 else None))
+    status.update(installed_status(candidate, previous_release(store)))
     status.pop('held_revisions', None)
     return finish('released', release=candidate['sha256'], archive=archive_delta(installed, candidate))
 
