@@ -59,3 +59,18 @@ Click or query a rendered wreck and read its `source_cell`. Find the matching en
 
 - [Open the release manifest](https://chartiles-data.ivanstorck.workers.dev/charts/manifest.json)
 - [Inspect the Shilshole wreck](/inspect.html?view=features#18/47.6766/-122.4145)
+
+## Styling depth areas
+
+Off Shilshole Bay, one NOAA depth area (`US5SEAGK:DEPARE:02260C765E1C1923`)
+runs from 9.1 to 182.8 metres. If you color the whole polygon by its shallow
+limit, a rectangle stands out offshore. The two fields, `DRVAL1` and
+`DRVAL2`, give the limits of a charted interval. Neither tells you the
+depth at your cursor.
+
+Show both limits when someone selects an area. A uniform water fill with
+contours (`DEPCNT`) and soundings (`SOUNDG`) drawn above it works well here.
+If you tint by depth, distinguish intervals that cross your color breaks
+and leave missing bounds unknown. Six contour ends on this polygon boundary
+are present in the [source chart](https://github.com/ivanoats/chartiles/issues/25).
+Leave those ends open. Joining them would invent a contour.

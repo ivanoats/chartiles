@@ -52,3 +52,14 @@ at 99, zooms at 100/101 and bounds at 102. See the
 The installed `pmtiles` JavaScript decoder independently confirms these fields.
 This fixture catches an accidental offset shift without relying on the hand-built
 publisher fixture to encode the same layout as our parser.
+
+## Shilshole depth geometry
+
+`shilshole-depth.json` retains the full geometry of NOAA US5SEAGK edition 1,
+update 1 (ZIP SHA-256 `5cc74a0f8e47e3e0f1a223752470d1564be7e7ad81d7ef10da5a92d1656d9c82`).
+From the per-cell GDAL extracts, keep M_COVR, DEPARE LNAM 02260C765E1C1923
+and the five DEPCNT features identified by the six endpoint records. One
+91.4 m line ends twice on this boundary. The easternmost endpoint lies
+outside the initial search window in [#25](https://github.com/ivanoats/chartiles/issues/25).
+The source test exercises current coverage selection. The browser archive
+test checks the pinned output independently. For testing only, never navigation.
