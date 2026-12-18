@@ -390,13 +390,16 @@ def prepare_manual(store, operation, **kwargs):
     path = publication.BASELINE
     path.parent.mkdir(parents=True, exist_ok=True)
     before = publication.preparation_base(store)
-    path.unlink(missing_ok=True)
-    result = operation(store=store, **kwargs)
-    # A failed check records a local status. Keep its origin for a retry,
-    # but only a successful preparation may supply an uploadable 'after'.
-    key = 'after' if operation is rollback or result in CURRENT else 'retry'
-    write(path, {'before': before, key: publication.records(store)})
-    return result
+    # Invalidate upload authorization before any mutation, retaining retry context.
+    write(path, dict(before=before, retry=publication.records(store)))
+    key = 'retry'
+    try:
+        result = operation(store=store, **kwargs)
+        if operation is rollback or result in CURRENT:
+            key = 'after'
+        return result
+    finally:
+        write(path, {'before': before, key: publication.records(store)})
 
 
 if __name__ == '__main__':

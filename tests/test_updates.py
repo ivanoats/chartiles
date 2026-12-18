@@ -200,6 +200,11 @@ class ReleaseTests(unittest.TestCase):
         updated = catalog(updn={'US5AAAAA': 1})
         prepare(updated, 'released')
         prepare(updated, 'unchanged')
+        with patch('pipeline.check_updates.archive_file', side_effect=OSError('unavailable')):
+            with self.assertRaises(OSError):
+                check_updates.prepare_manual(self.store, rollback)
+        self.assertTrue(publication.failed_preparation(self.store))
+        prepare(updated, 'unchanged')
         check_updates.prepare_manual(self.store, release, config_path=self.config, catalog=b'broken')
         self.assertFalse(publication.matches_plan(self.store, before))
         prepare(updated, 'unchanged')
