@@ -41,6 +41,12 @@ class DepthAuditTests(unittest.TestCase):
         self.assertEqual(end['skipped_by'], [area['key']])
         self.assertEqual(summary(result), [2, 1, 1, 1, 1, 1, 1, 0, 0, 1, 0])
 
+    def test_roundoff_matches_only_the_same_feature(self):
+        result = self.run_audit(contour((2 + 1e-12, 3), (10, 3)))
+        self.assertEqual(result['source_ends'][0]['retained'], ['13-16'])
+        result = self.run_audit(contour((2 + 1e-12, 3), (10, 3), name='other'))
+        self.assertEqual(result['source_ends'][0]['retained'], [])
+
     def test_cut_provenance_and_unexplained_changes(self):
         result = self.run_audit(contour((4, 3), (10, 3)), contour((5, 3), (10, 4)))
         self.assertEqual([e['kind'] for e in result['added_ends']],
@@ -86,8 +92,13 @@ class DepthAuditTests(unittest.TestCase):
             self.layers['M_COVR'] = [feature('M_COVR', box(-1, -1, 11, 11), CATCOV=1)]
             for layer, features in self.layers.items():
                 (stage / f'{name}-{layer}.json').write_text(json.dumps(dict(features=features)))
+            empty = depth_audit.audit(stage)['cells'][name]
+            self.assertEqual(empty['source_ends'][0]['retained'], [])
+            self.assertEqual(empty['added_ends'], [])
             output = dict(features=[contour((2, 3), (10, 3))])
             (stage / 'DEPCNT.13-16.geojson').write_text(json.dumps(output))
+            with self.assertRaisesRegex(ValueError, 'US5TEST: no coverage span for band 13-16'):
+                depth_audit.selected_contours(stage, [(13, 16)], {}, {})
             report = depth_audit.audit(stage)
             self.assertEqual(report['cells'][name]['added_ends'][0]['kind'], 'archive_cut')
             archive.write_bytes(b'changed')

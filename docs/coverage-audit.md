@@ -80,6 +80,8 @@ remain null. A level used elsewhere in a cell needn't apply locally.
 - `skipped_by` lists touching areas whose limits strictly bracket the contour
   depth. The CSV counts such internal ends once per feature and coordinate.
   `retained` lists the bands where the end is exposed after selection.
+  For the same feature, an exact match takes priority, followed by a unique
+  source end within 1e-9 degrees. Empty contour bands have no GeoJSON file.
 - `added_ends` counts exposed ends per band within each cell. The point must
   lie on its original line. Check the archive edge, source footprint and
   active masks in that order, allowing 1e-9 degrees for geometry roundoff.

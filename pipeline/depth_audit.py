@@ -2,6 +2,7 @@
 import argparse
 from collections import Counter, defaultdict
 import json
+from math import dist
 from pathlib import Path
 
 from shapely import STRtree, get_parts
@@ -91,14 +92,22 @@ def analyze(layers, selected, region, footprint, masks):
         source[key, xy] = dict(key=key, xy=xy, depth=depth, kind=kind, areas=adjacent,
                                skipped_by=skipped, retained=[])
 
+    by_feature = defaultdict(list)
+    for key, xy in source:
+        by_feature[key].append(xy)
     added = []
     for band, features in selected.items():
         output, incidence = line_ends(features)
         for (key, xy), depth in output.items():
             if incidence[xy] != 1:
                 continue
-            if (key, xy) in source:
-                source[key, xy]['retained'].append(band)
+            match = source.get((key, xy))
+            if match is None:
+                nearby = [pt for pt in by_feature[key] if dist(pt, xy) <= EPS]
+                if len(nearby) == 1:
+                    match = source[key, nearby[0]]
+            if match is not None:
+                match['retained'].append(band)
                 continue
             kind = new_kind(Point(xy), originals.get(key), region, footprint, masks[band])
             added.append(dict(key=key, xy=xy, depth=depth, kind=kind, band=band))
@@ -121,6 +130,27 @@ def load_cell(stage, manifest, name):
     return layers
 
 
+def selected_contours(stage, ranges, spans, masks):
+    selected = defaultdict(dict)
+    active = defaultdict(dict)
+    for low, high in ranges:
+        band = f'{low}-{high}'
+        path = stage / f'DEPCNT.{band}.geojson'
+        # layer_arguments omits empty layers.
+        if not path.exists():
+            continue
+        for f in read(path):
+            name = f['properties']['source_cell']
+            selected[name].setdefault(band, []).append(f)
+        for name in selected:
+            if band in selected[name]:
+                start = next((a for a, b, _ in spans.get(name, ()) if a <= low <= b), None)
+                if start is None:
+                    raise ValueError(f'{name}: no coverage span for band {band}')
+                active[name][band] = masks[name][start]
+    return selected, active
+
+
 def audit(stage):
     manifest = json.loads((stage / 'manifest.json').read_text())
     if build.digest(stage / 'chart.pmtiles') != manifest['sha256']:
@@ -134,17 +164,7 @@ def audit(stage):
     ])
     spans, masks = coverage_policy.plan_masks(manifest['sources'], coverage, manifest['minzoom'],
                                                manifest['maxzoom'], policy['band_zooms'])
-    selected = defaultdict(dict)
-    active = defaultdict(dict)
-    for low, high in build.zoom_ranges(policy, manifest):
-        band = f'{low}-{high}'
-        for f in read(stage / f'DEPCNT.{band}.geojson'):
-            name = f['properties']['source_cell']
-            selected[name].setdefault(band, []).append(f)
-        for name in selected:
-            if band in selected[name]:
-                start = next(a for a, b, _ in spans[name] if a <= low <= b)
-                active[name][band] = masks[name][start]
+    selected, active = selected_contours(stage, build.zoom_ranges(policy, manifest), spans, masks)
     cells = {}
     for cell in manifest['sources']:
         name = cell['name']
