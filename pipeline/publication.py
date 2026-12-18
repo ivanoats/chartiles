@@ -48,9 +48,13 @@ def preparation_base(charts):
     before = [manifest, history, status]
     if BASELINE.is_file():
         plan = json.loads(BASELINE.read_text())
-        if plan['after'] == before:
+        if plan.get('after', plan.get('retry')) == before:
             return plan['before']
     return before
+
+
+def failed_preparation(charts):
+    return BASELINE.is_file() and json.loads(BASELINE.read_text()).get('retry') == records(charts)
 
 
 def matches_plan(charts, before):

@@ -26,6 +26,8 @@ BINARY = 'application/octet-stream'
 
 def check_baseline(remote, charts):
     """Reject a manual upload based on a different release, even with identical tiles."""
+    if publication.failed_preparation(charts):
+        raise ValueError('Retry the failed managed check before uploading.')
     current, _ = remote.read('charts/manifest.json')
     history, _ = remote.read('charts/releases.json')
     status, _ = remote.read('charts/status.json')
@@ -44,11 +46,11 @@ def check_baseline(remote, charts):
 
 def matches_destination(charts, current, history, status):
     local, releases, local_status = publication.records(charts)
-    if history is None:
-        return current in (releases or [local])[:2]
+    if history is None and current in (releases or [local])[:2]:
+        return True
     if [current, history, status] == [local, releases, local_status]:
         return True
-    if not publication.matches_plan(charts, [current, history, status]):
+    if not releases or not publication.matches_plan(charts, [current, history, status]):
         return False
     # A raster import can update the descriptor on a retained vector release.
     vector = publication.vector_fields(current)

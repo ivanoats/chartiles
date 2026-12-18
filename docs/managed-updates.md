@@ -190,7 +190,8 @@ publisher reads the destination manifest, history and status directly
 from R2. A successful manual `check_updates.py --release` or `--rollback`
 saves the default store’s manifest, history and status before and after
 preparation in `build/manual-baseline.json`. Rechecking a prepared release
-keeps the original baseline. After a raster import, the managed check uses
+keeps the original baseline. A failed check saves that baseline for a retry
+and blocks upload of the failed state. After a raster import, the managed check uses
 the pre-import manifest from release history. The publisher checks both
 snapshots under the lock, including for status-only updates. It clears the
 local plan after upload. The published vector must still be the current or

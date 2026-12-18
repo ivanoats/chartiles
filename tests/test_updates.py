@@ -201,7 +201,33 @@ class ReleaseTests(unittest.TestCase):
         prepare(updated, 'released')
         prepare(updated, 'unchanged')
         check_updates.prepare_manual(self.store, release, config_path=self.config, catalog=b'broken')
-        self.assertFalse(publication.BASELINE.exists())
+        self.assertFalse(publication.matches_plan(self.store, before))
+        prepare(updated, 'unchanged')
+
+    def test_bootstrap_retries_after_failure_and_raster_import(self):
+        from pipeline import check_updates, publication
+        from pipeline.publish_charts import check_baseline
+        self.run_release(catalog())
+        self.releases.unlink()
+        (self.store / 'status.json').unlink()
+        before = publication.records(self.store)
+        self.enterContext(patch.object(check_updates, 'STORE', self.store))
+        self.enterContext(patch.object(publication, 'BASELINE', self.folder / 'plan.json'))
+
+        def prepare(xml):
+            return check_updates.prepare_manual(self.store, release, config_path=self.config,
+                                                catalog=xml, build=self.builds)
+
+        self.assertEqual(prepare(b'broken'), 'incomplete catalog')
+        self.assertFalse(publication.matches_plan(self.store, before))
+        with self.assertRaisesRegex(ValueError, 'Retry'):
+            check_baseline(Mock(), self.store)
+        self.assertEqual(prepare(catalog()), 'unchanged')
+        check_updates.write(self.store / 'manifest.json', dict(before[0], raster={'date': 'new'}))
+        self.assertEqual(prepare(catalog()), 'unchanged')
+        remote = Mock()
+        remote.read.side_effect = [(record, None) for record in before]
+        check_baseline(remote, self.store)
 
     def test_manual_rollback_matches_original_history_and_status(self):
         from pipeline import check_updates, publication
