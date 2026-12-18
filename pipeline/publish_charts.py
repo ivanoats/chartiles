@@ -11,10 +11,12 @@ import subprocess
 
 
 try:
-    from .publication import bucket_name, matches_plan, publication_lock
+    from .publication import bucket_name, publication_lock
+    from . import publication
     from .chart_manifest import archive_file, coverage_files, revisions, validate_version
 except ImportError:
-    from publication import bucket_name, matches_plan, publication_lock
+    from publication import bucket_name, publication_lock
+    import publication
     from chart_manifest import archive_file, coverage_files, revisions, validate_version
 
 JSON = 'application/json'
@@ -36,18 +38,21 @@ def check_baseline(remote, charts):
         if not history or not status:
             raise ValueError('Incomplete remote release records')
         validate_records(current, history, status)
-    local = json.loads((charts / 'manifest.json').read_text())
-    path = charts / 'releases.json'
-    releases = json.loads(path.read_text()) if path.exists() else [local]
-    if current != local:
-        predecessor = len(releases) > 1 and releases[1] == current
-        if predecessor and (history is None or matches_plan(charts, [current, history, status])):
-            return
-    elif history is None:
-        return
-    elif path.exists() and history == releases and status == json.loads((charts / 'status.json').read_text()):
-        return
-    raise ValueError('Published records changed. Refresh the local history before uploading.')
+    if not matches_destination(charts, current, history, status):
+        raise ValueError('Published records changed. Refresh the local history before uploading.')
+
+
+def matches_destination(charts, current, history, status):
+    local, releases, local_status = publication.records(charts)
+    if history is None:
+        return current in (releases or [local])[:2]
+    if [current, history, status] == [local, releases, local_status]:
+        return True
+    if not publication.matches_plan(charts, [current, history, status]):
+        return False
+    # A raster import can update the descriptor on a retained vector release.
+    vector = publication.vector_fields(current)
+    return any(publication.vector_fields(item) == vector for item in releases[:2])
 
 
 def main():
@@ -62,6 +67,8 @@ def main():
             check_baseline(remote, root / 'web/public/charts')
         for path, content_type in files:
             publish_file(root, args.bucket, path, content_type, args.upload)
+        if args.upload:
+            publication.BASELINE.unlink(missing_ok=True)
     print('Upload complete.' if args.upload else 'Validated dry run. Use --upload to publish.')
 
 

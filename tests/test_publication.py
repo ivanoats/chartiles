@@ -60,11 +60,32 @@ class LockTests(unittest.TestCase):
 
     def test_stale_owner_cannot_clear_replacement(self):
         self.run.side_effect = [failure('NoSuchKey'), Mock(stdout='{"ETag":"\\"abc\\""}'),
-                                failure('PreconditionFailed')]
+                                failure('PreconditionFailed'), failure('NoSuchKey')]
         with self.assertRaises(LockChanged), publication_lock('charts'):
             pass
-        self.assertEqual(self.run.call_count, 3)
-        self.assertEqual(self.run.call_args.args[0][-2:], ['--if-match', '"abc"'])
+        self.assertEqual(self.run.call_count, 4)
+        self.assertEqual(self.run.call_args_list[2].args[0][-2:], ['--if-match', '"abc"'])
+
+    def test_release_recovers_only_our_marker_after_lost_response(self):
+        for same_owner in (True, False):
+            def retry(command, env, **kwargs):
+                result = self.aws(command, env, **kwargs)
+                if command[-2] == '--if-match':
+                    marker = dict(self.writes[-1][0])
+                    if not same_owner:
+                        marker['id'] = 'other'
+                    self.existing = json.dumps(marker)
+                    raise failure('412')
+                return result
+
+            self.existing = None
+            self.run.side_effect = retry
+            if same_owner:
+                with publication_lock('charts'):
+                    pass
+            else:
+                with self.assertRaises(LockChanged), publication_lock('charts'):
+                    pass
 
     def test_busy_and_legacy_locks_are_never_overwritten(self):
         self.run.side_effect = self.aws

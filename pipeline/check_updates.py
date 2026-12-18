@@ -389,10 +389,10 @@ def prepare_manual(store, operation, **kwargs):
         return operation(store=store, **kwargs)
     path = publication.BASELINE
     path.parent.mkdir(parents=True, exist_ok=True)
+    before = publication.preparation_base(store)
     path.unlink(missing_ok=True)
-    before = publication.records(store)
     result = operation(store=store, **kwargs)
-    if operation is rollback or result == 'released':
+    if operation is rollback or result in CURRENT:
         write(path, dict(before=before, after=publication.records(store)))
     return result
 

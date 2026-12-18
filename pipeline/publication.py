@@ -36,6 +36,23 @@ def records(charts):
     return [json.loads(path.read_text()) if path.exists() else None for path in paths]
 
 
+def vector_fields(manifest):
+    return {k: v for k, v in manifest.items() if k not in ('raster', 'schema_version')}
+
+
+def preparation_base(charts):
+    manifest, history, status = records(charts)
+    # A raster import changes the pointer before the managed check reconciles history.
+    if manifest and history and vector_fields(manifest) == vector_fields(history[0]):
+        manifest = history[0]
+    before = [manifest, history, status]
+    if BASELINE.is_file():
+        plan = json.loads(BASELINE.read_text())
+        if plan['after'] == before:
+            return plan['before']
+    return before
+
+
 def matches_plan(charts, before):
     if not BASELINE.is_file():
         return False
@@ -122,4 +139,11 @@ def publication_lock(bucket):
         yield remote
     finally:
         # R2 documents If-Match on PutObject. Never unconditionally delete a successor.
-        remote.write_lock(dict(state='released', id=owner['id']), token, releasing=True)
+        marker = dict(state='released', id=owner['id'])
+        try:
+            remote.write_lock(marker, token, releasing=True)
+        except LockChanged:
+            # A retry after a lost successful response uses the old ETag.
+            observed, _ = remote.read(LOCK)
+            if observed != marker:
+                raise

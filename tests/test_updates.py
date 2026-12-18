@@ -174,6 +174,35 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(kept[1], first['sha256'])
         self.assertFalse((self.store / f"{second['sha256']}.pmtiles").exists())
 
+    def test_manual_recheck_and_raster_preserve_the_published_baseline(self):
+        from pipeline import check_updates, publication
+        from pipeline.publish_charts import check_baseline
+        self.run_release(catalog())
+        before = publication.records(self.store)
+        self.enterContext(patch.object(check_updates, 'STORE', self.store))
+        self.enterContext(patch.object(publication, 'BASELINE', self.folder / 'plan.json'))
+
+        def prepare(xml, outcome):
+            result = check_updates.prepare_manual(self.store, release, config_path=self.config,
+                                                  catalog=xml, build=self.builds)
+            self.assertEqual(result, outcome)
+            remote = Mock()
+            remote.read.side_effect = [(record, None) for record in before]
+            check_baseline(remote, self.store)
+
+        prepare(catalog(), 'unchanged')
+        check_updates.write(self.store / 'manifest.json', dict(before[0], raster={'date': 'new'}))
+        prepare(catalog(), 'unchanged')
+        self.assertEqual(publication.records(self.store)[0]['raster'], {'date': 'new'})
+        check_updates.write(self.store / 'manifest.json', before[0])
+        check_updates.write(self.releases, before[1])
+        check_updates.write(self.store / 'status.json', before[2])
+        updated = catalog(updn={'US5AAAAA': 1})
+        prepare(updated, 'released')
+        prepare(updated, 'unchanged')
+        check_updates.prepare_manual(self.store, release, config_path=self.config, catalog=b'broken')
+        self.assertFalse(publication.BASELINE.exists())
+
     def test_manual_rollback_matches_original_history_and_status(self):
         from pipeline import check_updates, publication
         from pipeline.publish_charts import check_baseline

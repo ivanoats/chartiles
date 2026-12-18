@@ -180,18 +180,21 @@ writes a released marker conditioned on the ETag returned when it acquired
 the lock. Each acquisition gets a unique ID so a later owner has a different
 ETag. We use [conditional writes](https://developers.cloudflare.com/r2/api/s3/conditional-operations/)
 for both steps. A late cleanup can't delete another publisher's lock.
+The publisher checks the AWS CLI version before taking the lock. If a release
+retry reports a conflict, only a matching released marker proves success.
 Upgrade both publishers before resuming uploads. Older clients treat a
 released marker as a held lock.
 
 While holding the lock, Actions rechecks its saved baseline. The manual
 publisher reads the destination manifest, history and status directly
-from R2. For a replacement, the full published manifest must match the
-second entry in local `releases.json`. For a managed destination,
-`check_updates.py --release` (when released) or `--rollback` saves the
-default store’s manifest, history and status before and after preparation in
-`build/manual-baseline.json`. The publisher checks both snapshots under the
-lock. A status-only change also requires fresh preparation. The baseline
-stays local. The publisher checks the AWS CLI version before taking the lock. The same tile checksum can represent
+from R2. A successful manual `check_updates.py --release` or `--rollback`
+saves the default store’s manifest, history and status before and after
+preparation in `build/manual-baseline.json`. Rechecking a prepared release
+keeps the original baseline. After a raster import, the managed check uses
+the pre-import manifest from release history. The publisher checks both
+snapshots under the lock, including for status-only updates. It clears the
+local plan after upload. The published vector must still be the current or
+previous local vector. The same tile checksum can represent
 different source revisions. A standalone build can initialize an empty
 bucket. To replace an existing release, start from the current published
 records and prepare a managed release or rollback. If the baseline has
