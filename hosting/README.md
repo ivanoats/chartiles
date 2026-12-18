@@ -17,7 +17,9 @@ python3 pipeline/publish_charts.py
 ```
 
 Before uploading, configure the [shared publication lock](../docs/managed-updates.md#concurrent-publication-and-recovery).
-The publisher validates the managed records and retained vector archives,
+For an existing bucket, prepare a managed release against the published manifest.
+A standalone build cannot replace it. The publisher checks that baseline under
+the lock, validates the managed records and retained vector archives,
 uploads the chart files and records, then switches the manifest.
 
 ```sh

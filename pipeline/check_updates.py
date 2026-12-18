@@ -19,9 +19,11 @@ import tempfile
 import xml.etree.ElementTree as ET
 import zipfile
 try:
+    from . import publication
     from .build import ARCHIVE, CATALOG, MANIFEST, ROOT, config_file, download, digest
     from .chart_manifest import REVISION_FIELDS, archive_file, coverage_files, revisions, validate_version
 except ImportError:
+    import publication
     from build import ARCHIVE, CATALOG, MANIFEST, ROOT, config_file, download, digest
     from chart_manifest import REVISION_FIELDS, archive_file, coverage_files, revisions, validate_version
 
@@ -382,6 +384,24 @@ def rollback(store=STORE, now=None):
     return prior
 
 
+def prepare_manual(store, operation, **kwargs):
+    if store.resolve() != STORE.resolve():
+        return operation(store=store, **kwargs)
+    path = publication.BASELINE
+    path.parent.mkdir(parents=True, exist_ok=True)
+    before = publication.preparation_base(store)
+    # Invalidate upload authorization before any mutation, retaining retry context.
+    write(path, dict(before=before, retry=publication.records(store)))
+    key = 'retry'
+    try:
+        result = operation(store=store, **kwargs)
+        if operation is rollback or result in CURRENT:
+            key = 'after'
+        return result
+    finally:
+        write(path, {'before': before, key: publication.records(store)})
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('snapshot', type=Path, nargs='?')
@@ -393,11 +413,11 @@ if __name__ == '__main__':
     parser.add_argument('--keep', type=int, default=KEEP, help='Releases retained, the installed one included')
     args = parser.parse_args()
     if args.release:
-        outcome = release(config_file(args.release), args.store, max(2, args.keep))
+        outcome = prepare_manual(args.store, release, config_path=config_file(args.release), keep=max(2, args.keep))
         print(json.dumps(load(args.store / STATUS), indent=2))
         sys.exit(0 if outcome in CURRENT else 1)
     elif args.rollback:
-        print(f"Rolled back to {rollback(args.store)['sha256']}")
+        print(f"Rolled back to {prepare_manual(args.store, rollback)['sha256']}")
     elif args.status:
         print(json.dumps(load(args.store / STATUS, {}), indent=2))
     elif args.snapshot:

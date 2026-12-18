@@ -162,17 +162,61 @@ has not been run.
 
 ## Concurrent publication and recovery
 
-Both publishers acquire the same R2 object, `locks/chart-publication`, with
-a [conditional write](https://developers.cloudflare.com/r2/api/s3/conditional-operations/).
-Only the process that creates it proceeds. The scheduled job checks its
-baseline again inside the lock. Dry runs skip the lock and all writes.
+I can have a release ready on my laptop and still be a release behind
+by the time I upload it. Actions may have published while I was checking
+the charts. [Scott pointed out](https://github.com/ivanoats/chartiles/pull/21#issuecomment-7781235898)
+that taking turns alone doesn't catch that.
 
-For uploads, provide bucket-scoped R2 S3 credentials as `R2_ACCESS_KEY_ID`
-and `R2_SECRET_ACCESS_KEY` alongside the Cloudflare account ID and Wrangler
-token. Use AWS CLI v2 with `s3api put-object --if-none-match` support.
-The lock has no expiry. If a process dies, stop both publishers, verify
-neither is running and compare the published records before an operator
-removes the lock. Never remove it just because a run is slow.
+Both publishers use `locks/chart-publication` in the destination bucket.
+Dry runs skip the lock and all writes. For uploads, set `R2_ACCESS_KEY_ID`
+and `R2_SECRET_ACCESS_KEY` with bucket-scoped read and write access alongside
+the Cloudflare account ID and Wrangler token. Use [AWS CLI v2.22.5 or later](https://github.com/aws/aws-cli/blob/2.22.5/CHANGELOG.rst).
+Version 2.17.34 added `put-object --if-none-match`. We also need
+`put-object --if-match`, added in 2.22.5.
+
+The first publisher creates the lock with `If-None-Match: *`. Each subsequent
+publisher replaces a released marker using its ETag. To release, the owner
+writes a released marker conditioned on the ETag returned when it acquired
+the lock. Each acquisition gets a unique ID so a later owner has a different
+ETag. We use [conditional writes](https://developers.cloudflare.com/r2/api/s3/conditional-operations/)
+for both steps. A late cleanup can't delete another publisher's lock.
+The publisher checks the AWS CLI version before taking the lock. If a release
+retry reports a conflict, only a matching released marker proves success.
+Upgrade both publishers before resuming uploads. Older clients treat a
+released marker as a held lock.
+
+While holding the lock, Actions rechecks its saved baseline. The manual
+publisher reads the destination manifest, history and status directly
+from R2. A successful manual `check_updates.py --release` or `--rollback`
+saves the default store’s manifest, history and status before and after
+preparation in `build/manual-baseline.json`. Rechecking a prepared release
+keeps the original baseline. A failed check saves that baseline for a retry
+and blocks upload of the failed state. After a raster import, the managed check uses
+the pre-import manifest from release history. The publisher checks both
+snapshots under the lock, including for status-only updates. It clears the
+local plan after upload. The published vector must still be the current or
+previous local vector. The same tile checksum can represent
+different source revisions. A standalone build can initialize an empty
+bucket. To replace an existing release, start from the current published
+records and prepare a managed release or rollback. If the baseline has
+changed, refresh the local store and review the change again.
+
+### Recover a stopped publisher
+
+1. Pause scheduled and manual publication. Read `locks/chart-publication`
+   in the private bucket. A released marker is normal. For a held lock,
+   check the UTC acquisition time, host, process ID and Actions run ID
+   when present. An empty lock may belong to an older client.
+2. Confirm that the owning process and any upload subprocesses have
+   stopped. A timeout or a hard kill can bypass cleanup. A transient
+   release failure gets up to three attempts. A 412 on acquisition
+   means another publisher won. Check credential and CLI errors separately.
+3. Compare the manifest, releases, status and referenced archives. Reconcile
+   partial writes before continuing. An interrupted request can also leave
+   a released marker even if the job reported an error.
+4. Only with both publishers stopped, remove a confirmed abandoned lock,
+   then run a dry run before resuming. Locks never expire. Age alone
+   can't tell us whether a writer can still upload.
 
 A standalone build or raster import can leave local records out of date.
 Run the managed check to reconcile them before publishing. Each release

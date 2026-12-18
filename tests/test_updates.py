@@ -174,6 +174,78 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(kept[1], first['sha256'])
         self.assertFalse((self.store / f"{second['sha256']}.pmtiles").exists())
 
+    def test_manual_recheck_and_raster_preserve_the_published_baseline(self):
+        from pipeline import check_updates, publication
+        from pipeline.publish_charts import check_baseline
+        self.run_release(catalog())
+        before = publication.records(self.store)
+        self.enterContext(patch.object(check_updates, 'STORE', self.store))
+        self.enterContext(patch.object(publication, 'BASELINE', self.folder / 'plan.json'))
+
+        def prepare(xml, outcome):
+            result = check_updates.prepare_manual(self.store, release, config_path=self.config,
+                                                  catalog=xml, build=self.builds)
+            self.assertEqual(result, outcome)
+            remote = Mock()
+            remote.read.side_effect = [(record, None) for record in before]
+            check_baseline(remote, self.store)
+
+        prepare(catalog(), 'unchanged')
+        check_updates.write(self.store / 'manifest.json', dict(before[0], raster={'date': 'new'}))
+        prepare(catalog(), 'unchanged')
+        self.assertEqual(publication.records(self.store)[0]['raster'], {'date': 'new'})
+        check_updates.write(self.store / 'manifest.json', before[0])
+        check_updates.write(self.releases, before[1])
+        check_updates.write(self.store / 'status.json', before[2])
+        updated = catalog(updn={'US5AAAAA': 1})
+        prepare(updated, 'released')
+        prepare(updated, 'unchanged')
+        with patch('pipeline.check_updates.archive_file', side_effect=OSError('unavailable')):
+            with self.assertRaises(OSError):
+                check_updates.prepare_manual(self.store, rollback)
+        self.assertTrue(publication.failed_preparation(self.store))
+        prepare(updated, 'unchanged')
+        check_updates.prepare_manual(self.store, release, config_path=self.config, catalog=b'broken')
+        self.assertFalse(publication.matches_plan(self.store, before))
+        prepare(updated, 'unchanged')
+
+    def test_bootstrap_retries_after_failure_and_raster_import(self):
+        from pipeline import check_updates, publication
+        from pipeline.publish_charts import check_baseline
+        self.run_release(catalog())
+        self.releases.unlink()
+        (self.store / 'status.json').unlink()
+        before = publication.records(self.store)
+        self.enterContext(patch.object(check_updates, 'STORE', self.store))
+        self.enterContext(patch.object(publication, 'BASELINE', self.folder / 'plan.json'))
+
+        def prepare(xml):
+            return check_updates.prepare_manual(self.store, release, config_path=self.config,
+                                                catalog=xml, build=self.builds)
+
+        self.assertEqual(prepare(b'broken'), 'incomplete catalog')
+        self.assertFalse(publication.matches_plan(self.store, before))
+        with self.assertRaisesRegex(ValueError, 'Retry'):
+            check_baseline(Mock(), self.store)
+        self.assertEqual(prepare(catalog()), 'unchanged')
+        check_updates.write(self.store / 'manifest.json', dict(before[0], raster={'date': 'new'}))
+        self.assertEqual(prepare(catalog()), 'unchanged')
+        remote = Mock()
+        remote.read.side_effect = [(record, None) for record in before]
+        check_baseline(remote, self.store)
+
+    def test_manual_rollback_matches_original_history_and_status(self):
+        from pipeline import check_updates, publication
+        from pipeline.publish_charts import check_baseline
+        self.run_release(catalog())
+        self.run_release(catalog(updn={'US5AAAAA': 1}))
+        remote = Mock()
+        remote.read.side_effect = [(record, None) for record in publication.records(self.store)]
+        with patch.object(check_updates, 'STORE', self.store), \
+             patch.object(publication, 'BASELINE', self.folder / 'plan.json'):
+            check_updates.prepare_manual(self.store, rollback)
+            check_baseline(remote, self.store)
+
     def test_two_releases_are_kept_and_the_oldest_archive_goes(self):
         shas = []
         for updn in range(3):
