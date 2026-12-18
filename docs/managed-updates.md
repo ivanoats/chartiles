@@ -186,7 +186,12 @@ released marker as a held lock.
 While holding the lock, Actions rechecks its saved baseline. The manual
 publisher reads the destination manifest, history and status directly
 from R2. For a replacement, the full published manifest must match the
-second entry in local `releases.json`. The same tile checksum can represent
+second entry in local `releases.json`. For a managed destination,
+`check_updates.py --release` (when released) or `--rollback` saves the
+default store’s manifest, history and status before and after preparation in
+`build/manual-baseline.json`. The publisher checks both snapshots under the
+lock. A status-only change also requires fresh preparation. The baseline
+stays local. The publisher checks the AWS CLI version before taking the lock. The same tile checksum can represent
 different source revisions. A standalone build can initialize an empty
 bucket. To replace an existing release, start from the current published
 records and prepare a managed release or rollback. If the baseline has

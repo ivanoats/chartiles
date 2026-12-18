@@ -5,6 +5,7 @@ import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
+from pipeline import check_updates, publication
 from pipeline.publication import LockChanged, publication_lock
 from pipeline.publish_charts import check_baseline, main
 
@@ -18,6 +19,8 @@ class LockTests(unittest.TestCase):
         self.enterContext(patch.dict('os.environ', CLOUDFLARE_ACCOUNT_ID='a'*32,
                                      R2_ACCESS_KEY_ID='test', R2_SECRET_ACCESS_KEY='test',
                                      GITHUB_RUN_ID='123'))
+        self.version = self.enterContext(patch('pipeline.publication.subprocess.check_output',
+                                               return_value='aws-cli/2.22.5 Python/3'))
         self.run = self.enterContext(patch('pipeline.publication.subprocess.run'))
         self.writes = []
         self.existing = None
@@ -49,6 +52,12 @@ class LockTests(unittest.TestCase):
         self.assertEqual(self.writes[2][1], ['--if-match', '"abc"'])
         self.assertNotEqual(self.writes[2][0]['id'], owner['id'])
 
+    def test_unsupported_cli_fails_before_bucket_access(self):
+        for self.version.return_value in ('aws-cli/2.22.4', 'aws-cli/1.40.0', 'unknown'):
+            with self.assertRaisesRegex(RuntimeError, 'AWS CLI'), publication_lock('charts'):
+                self.fail()
+        self.run.assert_not_called()
+
     def test_stale_owner_cannot_clear_replacement(self):
         self.run.side_effect = [failure('NoSuchKey'), Mock(stdout='{"ETag":"\\"abc\\""}'),
                                 failure('PreconditionFailed')]
@@ -77,6 +86,8 @@ class LockTests(unittest.TestCase):
 class ManualTests(unittest.TestCase):
     def setUp(self):
         self.charts = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch.object(publication, 'BASELINE', self.charts / 'plan.json'))
+        self.enterContext(patch.object(check_updates, 'STORE', self.charts))
         self.current = {'sha256': 'a'*64, 'revision': 2}
         self.previous = dict(self.current, revision=1)
         self.history = [self.current, self.previous]
@@ -93,8 +104,32 @@ class ManualTests(unittest.TestCase):
     def test_first_upload_predecessor_and_exact_repeat(self):
         self.check(None, None, None)
         self.check(self.previous, None, None)
-        self.check(self.previous, [self.previous], dict(installed_release='a'*64))
+        with self.assertRaises(ValueError):
+            self.check(self.previous, [self.previous], dict(installed_release='a'*64))
         self.check(self.current, self.history, self.status)
+
+    def test_replacement_checks_full_preparation_snapshot(self):
+        after = publication.records(self.charts)
+        history = [self.previous, dict(self.previous, revision=0)]
+        status = dict(self.status, last_attempt={'outcome': 'unchanged'})
+
+        def install(records, store=self.charts):
+            for name, value in zip(('manifest', 'releases', 'status'), records):
+                check_updates.write(store / f'{name}.json', value)
+            return 'released'
+
+        install([self.previous, history, status])
+        check_updates.prepare_manual(self.charts, install, records=after)
+        self.check(self.previous, history, status)
+        for changed in (dict(status, held_revisions={'cell': 1}),
+                        dict(status, last_attempt={'outcome': 'held'})):
+            with self.assertRaises(ValueError):
+                self.check(self.previous, history, changed)
+        with self.assertRaises(ValueError):
+            self.check(self.previous, [self.previous, self.current], status)
+        install([self.current, self.history, dict(self.status, changed=True)])
+        with self.assertRaises(ValueError):
+            self.check(self.previous, history, status)
 
     def test_rejects_partial_stale_and_divergent_records(self):
         for records in [(None, self.history, None), (self.previous, [self.previous], None),

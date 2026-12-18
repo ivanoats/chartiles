@@ -28,6 +28,27 @@ def error_code(error):
     return match[1] if match else None
 
 
+BASELINE = Path(__file__).resolve().parents[1] / 'build/manual-baseline.json'
+
+
+def records(charts):
+    paths = [charts / name for name in ('manifest.json', 'releases.json', 'status.json')]
+    return [json.loads(path.read_text()) if path.exists() else None for path in paths]
+
+
+def matches_plan(charts, before):
+    if not BASELINE.is_file():
+        return False
+    return json.loads(BASELINE.read_text()) == dict(before=before, after=records(charts))
+
+
+def require_conditional_writes():
+    version = subprocess.check_output(['aws', '--version'], text=True)
+    match = re.match(r'aws-cli/(\d+)\.(\d+)\.(\d+)\b', version)
+    if not match or tuple(map(int, match.groups())) < (2, 22, 5):
+        raise RuntimeError('Chart publication requires AWS CLI 2.22.5 or later')
+
+
 class LockChanged(RuntimeError):
     pass
 
@@ -85,6 +106,7 @@ class Bucket:
 
 @contextmanager
 def publication_lock(bucket):
+    require_conditional_writes()
     remote = Bucket(bucket)
     prior, etag = remote.read(LOCK)
     if prior is not None and prior.get('state') != 'released':

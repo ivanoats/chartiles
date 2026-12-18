@@ -11,10 +11,10 @@ import subprocess
 
 
 try:
-    from .publication import bucket_name, publication_lock
+    from .publication import bucket_name, matches_plan, publication_lock
     from .chart_manifest import archive_file, coverage_files, revisions, validate_version
 except ImportError:
-    from publication import bucket_name, publication_lock
+    from publication import bucket_name, matches_plan, publication_lock
     from chart_manifest import archive_file, coverage_files, revisions, validate_version
 
 JSON = 'application/json'
@@ -40,7 +40,8 @@ def check_baseline(remote, charts):
     path = charts / 'releases.json'
     releases = json.loads(path.read_text()) if path.exists() else [local]
     if current != local:
-        if len(releases) > 1 and releases[1] == current:
+        predecessor = len(releases) > 1 and releases[1] == current
+        if predecessor and (history is None or matches_plan(charts, [current, history, status])):
             return
     elif history is None:
         return

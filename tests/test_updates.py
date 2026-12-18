@@ -174,6 +174,18 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(kept[1], first['sha256'])
         self.assertFalse((self.store / f"{second['sha256']}.pmtiles").exists())
 
+    def test_manual_rollback_matches_original_history_and_status(self):
+        from pipeline import check_updates, publication
+        from pipeline.publish_charts import check_baseline
+        self.run_release(catalog())
+        self.run_release(catalog(updn={'US5AAAAA': 1}))
+        remote = Mock()
+        remote.read.side_effect = [(record, None) for record in publication.records(self.store)]
+        with patch.object(check_updates, 'STORE', self.store), \
+             patch.object(publication, 'BASELINE', self.folder / 'plan.json'):
+            check_updates.prepare_manual(self.store, rollback)
+            check_baseline(remote, self.store)
+
     def test_two_releases_are_kept_and_the_oldest_archive_goes(self):
         shas = []
         for updn in range(3):
