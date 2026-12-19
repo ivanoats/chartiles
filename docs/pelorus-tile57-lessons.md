@@ -121,8 +121,12 @@ Two small tools check a finished archive rather than the build's own reasoning:
 - [`audit-holes`](https://github.com/beetlebugorg/tile57/blob/1eb9098fe7ee37af29f17c8397d1d8991d800b7d/tools/audit_holes.zig)
   counts tiles that have content at zoom z+1 but an empty parent at z.
 - [`audit-pairs`](https://github.com/beetlebugorg/tile57/blob/1eb9098fe7ee37af29f17c8397d1d8991d800b7d/tools/audit_pairs.zig)
-  finds cross-cell copies of the same class within about 30 m that would draw
-  at the same zoom.
+  finds pairs of point symbols from different cells that share both object
+  class and symbol name, lie within about 30 m of each other, and have
+  overlapping visibility windows (`smax` to `scamin`), so some display scale
+  would draw both. Same-class points with different symbols are not counted.
+  ChartTiles tiles have no symbol name, so its version would match on layer
+  plus the attributes that choose our symbol, and on overlapping zoom ranges.
 
 ChartTiles's coverage self-check runs on geometry before tippecanoe, so it
 cannot see anything tippecanoe drops or duplicates. Both audits are a few dozen
