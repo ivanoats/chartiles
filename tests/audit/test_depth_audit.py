@@ -101,6 +101,75 @@ class DepthAuditTests(unittest.TestCase):
                 depth_audit.selected_contours(stage, [(13, 16)], {}, {})
             report = depth_audit.audit(stage)
             self.assertEqual(report['cells'][name]['added_ends'][0]['kind'], 'archive_cut')
+            (stage / 'DEPCNT.13-16.geojson').write_text('{')
+            with self.assertRaises(json.JSONDecodeError):
+                depth_audit.audit(stage)
             archive.write_bytes(b'changed')
             with self.assertRaisesRegex(ValueError, 'digest'):
                 depth_audit.audit(stage)
+
+    def test_builder_omits_empty_contour_bands(self):
+        import json
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from pipeline import build, depth_audit
+
+        names = ['US3TEST', 'US4TEST', 'US5TEST']
+        bands = ['8-10', '11-12', '13-16']
+        cells = [dict(name=name, cscale=scale) for name, scale in
+                 zip(names, ('80000', '40000', '12000'))]
+        config = dict(bounds=[0, 0, 10, 10], minzoom=8, maxzoom=16,
+                      band_zooms={'3': 8, '4': 11, '5': 13})
+        # Each finer footprint completely masks the previous cell. A contour
+        # in a cell therefore survives only in its own zoom range.
+        for drawn in ((), (2,), (0, 2), (0,), (0, 1, 2)):
+            with self.subTest(populated=[bands[i] for i in drawn]), TemporaryDirectory() as folder:
+                stage = Path(folder)
+                grouped = {layer: [] for layer in
+                           ('M_COVR', 'DEPARE', 'DEPCNT', 'SOUNDG', 'LNDARE', 'COALNE')}
+                counts = {}
+                for i, name in enumerate(names):
+                    layers = {
+                        'M_COVR': [feature('M_COVR', box(-1, -1, 11, 11), CATCOV=1)],
+                        'DEPARE': [feature('DEPARE', box(2, 1, 6, 5), LNAM='area',
+                                           DRVAL1=9.1, DRVAL2=182.8)],
+                        'DEPCNT': [contour((2, 3), (10.5, 3))] if i in drawn else [],
+                        'SOUNDG': [feature('SOUNDG', Point(3, 2, 45), LNAM='sounding')],
+                        'LNDARE': [feature('LNDARE', box(0, 0, 1, 1), LNAM='land')],
+                        'COALNE': [feature('COALNE', LineString([(0, 1), (1, 1)]), LNAM='coast')],
+                    }
+                    counts[name] = {layer: len(features) for layer, features in layers.items()}
+                    for layer, features in layers.items():
+                        for f in features:
+                            f['type'] = 'Feature'
+                            grouped[layer].append(normalize(f, name, layer))
+                        if features:
+                            (stage / f'{name}-{layer}.json').write_text(
+                                json.dumps(dict(type='FeatureCollection', features=features)))
+
+                selected, policy = build.apply_policy(grouped, cells, config)
+                for low, high in build.zoom_ranges(policy, config):
+                    build.layer_arguments(stage, selected, policy, low, high)
+                self.assertEqual(sorted(p.name for p in stage.glob('DEPCNT.*.geojson')),
+                                 sorted(f'DEPCNT.{bands[i]}.geojson' for i in drawn))
+
+                archive = stage / 'chart.pmtiles'
+                archive.write_bytes(b'fixture')
+                manifest = dict(config, sha256=build.digest(archive), sources=cells,
+                                coverage_policy=policy, counts_by_cell=counts)
+                (stage / 'manifest.json').write_text(json.dumps(manifest))
+                report = depth_audit.audit(stage)
+                self.assertEqual(report['archive_sha256'], manifest['sha256'])
+                self.assertEqual(list(report['cells']), names)
+                for i, name in enumerate(names):
+                    cell = report['cells'][name]
+                    expected = [bands[i]] if i in drawn else []
+                    self.assertEqual([e['retained'] for e in cell['source_ends']],
+                                     [expected] if expected else [])
+                    self.assertEqual([(e['band'], e['kind']) for e in cell['added_ends']],
+                                     [(bands[i], 'archive_cut')] if expected else [])
+                    self.assertEqual(summary(cell)[5:7], [int(bool(expected))] * 2)
+
+                archive.write_bytes(b'changed')
+                with self.assertRaisesRegex(ValueError, 'Archive digest differs from manifest'):
+                    depth_audit.audit(stage)
