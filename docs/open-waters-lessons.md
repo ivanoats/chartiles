@@ -131,7 +131,8 @@ window. The [Makefile](https://github.com/openwatersio/enc-tiles/blob/49732a54bd
 then joins every cell with `tile-join`. Nothing fills a band's gaps at finer
 zooms, so the map goes blank past zoom 12 outside harbor coverage, and
 overlapping cells in one band both draw. CharTiles' coverage policy already
-handles both. Feature work stopped in November 2025, and the organization's
+handles both. Work on the S-52 styles stopped with the November 2025 PresLib
+update. June 2026 added a NOAA publishing workflow and a viewer deploy, and the organization's
 newer chart work uses tile57.
 
 The style generator is the useful part. [`packages/s52`](https://github.com/openwatersio/enc-tiles/tree/49732a54bdeb2680c185686de2eab791aab3f36b/packages/s52)
