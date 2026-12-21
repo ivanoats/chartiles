@@ -59,6 +59,15 @@ current NOAA releases. The [weekly workflow](https://github.com/openwatersio/cha
 describes intent. Show users the last successful check and publication
 separately. One snapshot tells us little about ongoing reliability.
 
+The [Publish runs](https://github.com/openwatersio/chart-catalog/actions/workflows/publish.yml)
+explain the gap. The schedule ran every Monday from 2026-08-24 to 2026-10-19
+and every run passed. Then the runs stop, with no failures. The repository
+had no commits between 2026-08-19 and 2026-11-21, and GitHub disables
+scheduled workflows in public repositories after 60 days without activity.
+The dates fit, though only the maintainers can confirm it. Later commits
+don't re-enable a disabled schedule. The four cells where CharTiles is newer
+are NOAA updates issued 2026-11-20.
+
 The byte totals compare one clipped regional file with the sum of advertised
 whole-cell sizes. Extents, zooms, layers and encoding differ. A useful
 bandwidth test would measure an actual installation and its next update.
@@ -113,6 +122,59 @@ calling a missing key a removed hazard.
    [sector visibility](https://github.com/openwatersio/seamap/blob/58a9d495c7dba68d1bb92c1f4dc388ab52062e7e/style/layers/sectors.ts)
    and [scale filters](https://github.com/openwatersio/enc-tiles/blob/49732a54bdeb2680c185686de2eab791aab3f36b/packages/styles/src/filters.ts).
    Keep raw inspection possible when symbols are hidden.
+
+## enc-tiles in more detail
+
+The build in [`bin/s57-to-tiles`](https://github.com/openwatersio/enc-tiles/blob/49732a54bdeb2680c185686de2eab791aab3f36b/bin/s57-to-tiles)
+runs `ogr2ogr` to PMTiles per cell and gives each usage band its own zoom
+window. The [Makefile](https://github.com/openwatersio/enc-tiles/blob/49732a54bdeb2680c185686de2eab791aab3f36b/Makefile)
+then joins every cell with `tile-join`. Nothing fills a band's gaps at finer
+zooms, so the map goes blank past zoom 12 outside harbor coverage, and
+overlapping cells in one band both draw. CharTiles' coverage policy already
+handles both. Work on the S-52 styles stopped with the November 2025 PresLib
+update. June 2026 added a NOAA publishing workflow and a viewer deploy, and the organization's
+newer chart work uses tile57.
+
+The style generator is the useful part. [`packages/s52`](https://github.com/openwatersio/enc-tiles/tree/49732a54bdeb2680c185686de2eab791aab3f36b/packages/s52)
+holds the S-52 Presentation Library colour tables for day, dusk and night
+and its look-up tables as JSON. [`packages/styles`](https://github.com/openwatersio/enc-tiles/tree/49732a54bdeb2680c185686de2eab791aab3f36b/packages/styles)
+turns look-ups into MapLibre layers and sets `promoteId: "LNAM"`. Of the
+conditional symbology procedures, only `DEPARE03`, `DEPCNT03`, `SEABED01`
+and `SAFCON01` exist. Lights, rocks, wrecks and soundings are still TODOs.
+If CharTiles adds a vector chart view, take the colour tables and the
+SCAMIN filter rather than picking colours by hand.
+
+## What CharTiles could contribute
+
+Ordered by how likely Open Waters is to want it and how little it costs.
+
+1. **Restart their schedule.** Report the stalled Publish workflow and offer
+   a check that fails when `ow:generated` falls more than two cadence periods
+   behind.
+2. **Compare two pipelines on one fixture.** Build the same Puget Sound
+   cells with GDAL and tippecanoe and with tile57. Compare feature counts by
+   cell and class, and seams around Shilshole and Admiralty Inlet.
+3. **Small catalog fixes.** A CharTiles entry in the app's
+   [chart catalog](https://github.com/openwatersio/OpenWaters/blob/389248e97cf7e5ec65f0be5c2d231558edb6e7bb/docs/charts/catalog-spec.md),
+   which accepts `pmtiles` and `style` sources. Their
+   [alternatives doc](https://github.com/openwatersio/chart-catalog/blob/706fa61b82d0af6f13d5ec325d5ad81c1177f43c/docs/alternatives.md)
+   says items fail STAC 1.0.0 on one missing `links` property. The tile57
+   metadata also reports `format: "pbf"` for MLT tiles.
+4. **The merged regional asset.** The same alternatives doc wants a merged
+   per-region asset "once a consumer defines what a region is." CharTiles'
+   archive is MVT with its own layers and theirs is MLT with tile57's, so
+   the contribution is the coverage policy, not our file. Start with a
+   conversation.
+
+Inspection cards and the offline bundle are less likely to fit. The cards
+read our schema, and the app already handles offline downloads.
+
+Two smaller references: chart-catalog's
+[licensing tiers](https://github.com/openwatersio/chart-catalog/blob/706fa61b82d0af6f13d5ec325d5ad81c1177f43c/docs/licensing.md)
+summarise which ENC sources may be redistributed, worth reading before any
+expansion beyond NOAA. [tile-fonts](https://github.com/openwatersio/tile-fonts)
+fails its build when a glyph stack lacks a codepoint the style sets, after
+finding sounding subscript digits silently missing from a demo font stack.
 
 ## Where to collaborate
 
