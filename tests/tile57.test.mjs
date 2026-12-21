@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {evaluate} from '../scripts/verify-shilshole.mjs';
 import {checkInputs} from '../scripts/tile57/run.mjs';
 import test from 'node:test';
 import {fixture, tileAt} from '../scripts/shilshole-observations.mjs';
@@ -37,7 +38,7 @@ test('collapse only identical buoy symbols within tolerance and in the right cel
     y: (1 - Math.asinh(Math.tan(lat * Math.PI / 180)) / Math.PI) * n / 2 - y};
   const symbol = (attrs, name = cell) => ({geometry: {coordinates: [[pt]]},
     properties: {cell: name, class: 'BOYLAT', s57: JSON.stringify(attrs)}});
-  const features = [symbol({}), symbol({}), symbol({}, 'other')];
+  const features = [symbol({COLOUR: '4'}), symbol({COLOUR: '4'}), symbol({}, 'other')];
   const read = (u, v) => u === x && v === y
     ? [{name: 'point_symbols', extent: 1, getFeatures: () => features}] : [];
   const {tile} = await observeTile57([], [], read);
@@ -45,6 +46,13 @@ test('collapse only identical buoy symbols within tolerance and in the right cel
   assert.equal(tile.buoy2.status, 'missing');
   features[1] = symbol({COLOUR: '3'});
   assert.equal((await observeTile57([], [], read)).tile.buoy1.status, 'ambiguous');
+
+  // Missing references must not mask a known colour mismatch at either stage.
+  features[0] = symbol({COLOUR: '3'});
+  const wrong = await observeTile57([point(buoy, {COLOUR: '3'})], [], read);
+  const report = evaluate({...wrong, tools: {tile57: 'test'}, outputSha256: '0'.repeat(64)});
+  assert.deepEqual(report.findings.filter(f => f.probe === buoy.id).map(f => [f.stage, f.status]),
+    [['source', 'fail'], ['tile', 'fail']]);
 });
 
 test('native inspection needs an explicit unknown depth and cannot infer a buoy from a light', async () => {
@@ -59,4 +67,12 @@ test('native inspection needs an explicit unknown depth and cannot infer a buoy 
   assert.deepEqual((await inspect()).wreck, {depthMeters: 0});
   picks.push(picks[0]);
   assert.equal((await inspect()).green.status, 'ambiguous');
+});
+
+test('a query label cannot override the picked wreck identity', async () => {
+  const pick = {cell, probe: 'wreck', class: 'WRECKS', attributes: {LNAM: 'other'},
+    report: {rows: [{value: 'depth unknown'}]}};
+  const inspect = async picks => (await observeTile57([], picks, () => [])).inspection.wreck;
+  assert.deepEqual(await inspect([pick]), {status: 'missing'});
+  assert.deepEqual(await inspect([pick, {...pick, attributes: {LNAM: wreck.lnam}}]), {depthMeters: null});
 });

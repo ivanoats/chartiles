@@ -62,15 +62,20 @@ function match(features, probe, fromTile) {
     && isDeepStrictEqual(near[0], near[1]);
   if (near.length > 1 && !pair) return {status: 'ambiguous'};
   const {xy, p} = near[0];
-  if (probe.layer === 'BOYLAT' && p.LNAM_REFS == null) return {status: 'unsupported'};
   const attributes = {};
   for (const key of Object.keys(probe.attributes)) attributes[key] = normalize(key, p[key]);
+  if (probe.layer === 'BOYLAT' && p.LNAM_REFS == null) {
+    const availableMatch = Object.entries(probe.attributes).every(([key, expected]) =>
+      key === 'LNAM_REFS' || isDeepStrictEqual(attributes[key], expected));
+    if (availableMatch) return {status: 'unsupported'};
+  }
   return {xy, attributes};
 }
 
 function inspect(picks, probe) {
   const matches = picks.filter(p => p.probe === probe.id && p.cell === fixture.input.cell
-    && p.class === probe.layer);
+    && p.class === probe.layer
+    && (p.attributes?.LNAM == null || p.attributes.LNAM === probe.lnam));
   if (!matches.length) return {status: 'missing'};
   if (matches.length > 1) return {status: 'ambiguous'};
   const {report, attributes} = matches[0];
