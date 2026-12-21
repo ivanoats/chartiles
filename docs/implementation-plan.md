@@ -25,7 +25,7 @@ disagrees with this file, this file wins.
 | Public site and Markdown blog | Astro site deployed. First post is ready for the public blog. | [PR #14](https://github.com/ivanoats/chartiles/pull/14) |
 | CUGOS talk and pilot materials | Deck and guides merged. Sessions and interview outcomes remain to be recorded. | [PR #12](https://github.com/ivanoats/chartiles/pull/12), [PR #13](https://github.com/ivanoats/chartiles/pull/13) |
 | Business review | Overdue, was due 2026-10-29 | [Evidence log](#evidence-log) |
-| Shilshole verification fixture | CharTiles checks implemented, tile57 and visual review pending | [Run the case](../tests/fixtures/README.md#shared-shilshole-verification-case) |
+| Shilshole verification fixture | CharTiles 29/29, [tile57 comparison](#tile57-comparison) partial, visual review pending | [Run the case](../tests/fixtures/README.md#shared-shilshole-verification-case) |
 | Slice 2 — Build-time aid associations | Not started | — |
 | Slice 3 — Verified managed updates | Merged, bootstrap dry run passed, uploads off | `pipeline/check_updates.py`, [managed updates](managed-updates.md) |
 | Slice 4 — Multi-scale coverage policy | Released 2026-12-15, manual seam review remains | [PR #17](https://github.com/ivanoats/chartiles/pull/17), [PR #19](https://github.com/ivanoats/chartiles/pull/19), [coverage policy](coverage-policy.md) |
@@ -37,7 +37,9 @@ Update this table in the same pull request that changes a slice's state.
 
 1. Hold the overdue business review and prioritize developer interviews.
    Bring the bounded Shilshole fixture below to those interviews. Defer
-   additional engineering slices until the review criteria are met. The [Open Waters discussion](open-waters-lessons.md#what-changed-after-the-community-discussion)
+   additional engineering slices until the
+   [review and stop conditions](#review-and-stop-conditions) allow them.
+   The [Open Waters discussion](open-waters-lessons.md#what-changed-after-the-community-discussion)
    identified a shared testing problem. It did not establish a buyer.
 2. Use the same wreck in the [quickstart](developer-quickstart.md) with an
    external MapLibre developer. Time the first inspection, identification of
@@ -77,6 +79,36 @@ Limit the first deliverable to the three cases above.
   an unknown depth changed to zero. Report the stage, location, source record,
   expected and observed values. Use the [tile checks](#proposed-checks-on-the-published-format)
   for boundary tolerances.
+
+### tile57 comparison
+
+On 2026-12-21 UTC, [tile57 0.4.0](https://github.com/beetlebugorg/tile57/releases/tag/v0.4.0)
+baked the same US5SEAGK ZIP pinned in the case. Its inventory confirmed
+edition 1, update 1. The single-cell archive SHA-256 was
+`8fa753bc1c69752e514dbc173f98f1233b4bc2f6cdf9aaff5624193032c2b55b`.
+
+| Stage | CharTiles | tile57 | What remained unverified in tile57 |
+| --- | ---: | ---: | --- |
+| Source | 13/13 | 11/13 | Two buoy references |
+| Decoded zoom 16 tiles | 13/13 | 11/13 | The same two references |
+| Inspection | 3/3 | 1/3 | Two explicit light-to-buoy associations |
+
+This was a local comparison with a separate adapter. It used tile57's
+`tile57_enc_features`, decoded MLT with @maplibre/mlt 1.3.0 and read
+`tile57_chart_query` results through `tile57_s57_report`. CharTiles used
+the pinned extracts and archive. Where LNAM was unavailable, the adapter
+matched unique observations by cell, class and location within 0.5 m.
+It grouped identical buoy attributes at the same point across two symbol
+records for each mark. This checks observed values, not persistent identity.
+
+Both engines preserved the six ends, both sides of the crossing and the
+wreck's unknown depth. Both reported green and red flashes every 2.5 s.
+The tile57 exports examined here had buoy names but no explicit LNAM_REFS.
+Matching a nearby light by position would bypass the test. The six affected
+observations count as unsupported, so the command returns partial and exits
+nonzero. No comparable observation failed. Neither renderer was visually
+reviewed. The default offline command still reports tile57 as untested
+unless supplied with observations for that run.
 
 ### Later comparisons
 
