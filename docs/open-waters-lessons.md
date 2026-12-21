@@ -141,8 +141,23 @@ set, runs `tile57 bake` over every cell, and publishes to R2:
   German and Dutch inland ENCs, LINZ), tier 2 are listed but not re-hosted.
 
 Checked on 2026-12-21: 7,114 cells listed, all baked, 3.45 GB in total,
-generated 2026-10-19. Spot-checked cells match NOAA editions (for example
-`US3WA1EF` edition 1 update 5).
+generated 2026-10-19. Compared with our 2026-12-15 manifest, 116 of our 120
+cells carry the same edition and update. Ours is newer for the other four
+(`US3WA1DF`, `US4WA1GI`, `US5SEAGE`, `US5SEAGF`, all NOAA updates issued
+2026-11-20). For the same 120 cells their archives total 66.74 MB against our
+64.69 MB, but they hold different features and zoom ranges, so that is not a
+benchmark.
+
+The archives are **MLT, not MVT**: the PMTiles header gives tile type 6
+(MapLibre Tile). A client needs a MapLibre build that decodes MLT; generic
+MVT tooling such as `tippecanoe-decode` cannot read them.
+
+Why the catalog is stale: the `Publish` workflow ran every Monday from
+2026-08-24 to 2026-10-19 and every run passed. Then the runs stop, with no
+failures. The repository had no commits between 2026-08-19 and 2026-11-21,
+and GitHub disables scheduled workflows after 60 days without repository
+activity. That fits the dates exactly, though only the repository owners can
+confirm it.
 
 ### Pros and cons against ChartTiles
 
@@ -153,8 +168,8 @@ generated 2026-10-19. Spot-checked cells match NOAA editions (for example
 | Quilting | Client-side, tile57 compositor | Build-time, with overlap and gap checks |
 | Portrayal | S-101 via tile57 | Raster view plus inspection cards |
 | Update detection | Edition/update per cell in `items.json` | Daily check, manifest, rollback |
-| Freshness seen | Two months since last build | Managed by ADR-0012 |
-| Client needs | tile57 or own compositor to merge cells | Plain MapLibre and the PMTiles protocol |
+| Freshness seen | Last build 2026-10-19; four Puget Sound cells behind | Built 2026-12-15, daily check (ADR-0012) |
+| Client needs | MLT-capable MapLibre, plus tile57 or own compositor to merge cells | Any MVT client and the PMTiles protocol |
 | Licence | MIT code, CC0 data | MIT code |
 
 Their own [alternatives doc](https://github.com/openwatersio/chart-catalog/blob/main/docs/alternatives.md)
@@ -166,10 +181,14 @@ concrete opening for working with them.
 
 ### What to port
 
-- **Item fields in our manifest.** Add `edition`, `update`, `file:size` and a
-  SHA-256 `file:checksum` per source cell and per archive. It makes our
-  update check comparable with theirs and lets a client verify an offline
-  download.
+- **A discovery document in their shape.** Our manifest already records
+  edition, update, issue date and source zip SHA-256 per cell, and size and
+  SHA-256 for the archive. What it lacks is coverage polygons and a
+  STAC-style layout. Publishing a `collection.json` and `items.json` beside
+  the manifest would let anything that reads their catalog read ours.
+- **Survey quality.** Their archives carry `M_QUAL` with `CATZOC`. Ours omit
+  `M_QUAL` entirely. Survey quality on a depth card fits inspection better
+  than anything else on this list.
 - **Their licensing research.** The tier table in
   [`docs/licensing.md`](https://github.com/openwatersio/chart-catalog/blob/main/docs/licensing.md)
   is the best summary I've seen of which ENCs can be redistributed. Read it
@@ -188,6 +207,40 @@ The app's [catalog format](https://github.com/openwatersio/OpenWaters/blob/main/
 entry pointing at our style and archive would put the Puget Sound chart in
 front of their users without any code.
 
+## What ChartTiles could contribute to Open Waters
+
+Ordered by how likely they are to want it and how little it costs us.
+
+1. **Get their weekly build running again.** Tell them the schedule looks
+   disabled (see above), and offer a staleness check: compare `items.json`
+   with NOAA's product catalog and fail loudly when they drift. That is
+   ADR-0012's check pointed at their catalog. Small, and useful on day one.
+2. **Second-pipeline validation.** We build the same 120 cells with GDAL and
+   tippecanoe, they build them with tile57. Comparing feature counts per cell
+   and class, and seam behaviour around Shilshole, Deception Pass and
+   Admiralty Inlet, finds bugs in both. Our coverage audit and depth audit
+   are the tools, and Puget Sound is the shared fixture.
+3. **A catalog entry, both kinds.** A ChartTiles entry in the OpenWaters app
+   catalog (one JSON entry), and a STAC-conformance fix for chart-catalog's
+   items, which their alternatives doc says fail on one missing `links`
+   property.
+4. **The merged regional asset they say they want.** The honest version is
+   harder than it sounds. Our regional archive is MVT with our own schema,
+   and theirs is MLT with tile57's S-101 layers, so we can't drop ours into
+   their collection as an equivalent. The real contribution is the coverage
+   policy itself (band precedence, clipping, seam rules and the overlap and
+   gap self-check), either as a spec they compose with or as a step that
+   composes tile57 cells into one regional file. That is a conversation with
+   them first, not a pull request.
+5. **Feature identity.** Our `cell:class:LNAM` keys give every feature a
+   stable reference across releases. If tile57's output drops `LNAM`, that
+   is an upstream issue worth raising, and it is what any release-to-release
+   change report needs.
+
+Inspection cards and the offline bundle are less likely to land. The cards
+read our schema, and the OpenWaters app already handles offline downloads
+its own way.
+
 ## Seascape and Seamap
 
 **Seascape** (BSD-3 code, CC BY 4.0 tiles) is global bathymetry as Terrarium
@@ -201,7 +254,19 @@ regional surveys. Two ideas carry over even if we never use the tiles:
   style URL.
 
 Seascape could also fill the area outside ENC coverage below our zoom 8, if
-the inspection map ever needs context there.
+the inspection map ever needs context there. Keep it visibly separate from
+ENC depths: it mixes datums and smooths.
+
+Seascape's [`seam_check.py`](https://github.com/openwatersio/seascape/blob/main/pipelines/seam_check.py)
+checks that contours and depth-area bands meet at shared tile edges within a
+pixel-scaled tolerance, and [`test_consistency.py`](https://github.com/openwatersio/seascape/blob/main/pipelines/test_consistency.py)
+runs a synthetic seafloor through the real pipeline. Both check seams Seascape
+creates itself by windowing one mosaic, where the right answer is an exact
+match. Our seams are between charts NOAA compiled separately, which
+legitimately disagree, so the idea carries over (check the final archive, not
+only the inputs) but the pass rule has to separate NOAA's discontinuities
+from ours. The code reads FlatGeobuf through `ogr2ogr` and would need
+rewriting for PMTiles.
 
 **Seamap** (GPL-3.0, MIT style package) is an OpenStreetMap seamark chart for
 the whole planet, rebuilt weekly. It's a different data source with different
