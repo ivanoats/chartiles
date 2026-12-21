@@ -235,9 +235,12 @@ Ordered by how likely they are to want it and how little it costs us.
    gap self-check), either as a spec they compose with or as a step that
    composes tile57 cells into one regional file. That is a conversation with
    them first, not a pull request.
-5. **Feature identity.** Our `cell:class:LNAM` keys give every feature a
-   stable reference across releases. If tile57's output drops `LNAM`, that
-   is an upstream issue worth raising, and it is what any release-to-release
+5. **Feature identity.** Our `feature_key` (`cell:layer:LNAM`) names every
+   feature within an archive. It is stable across releases only where `LNAM`
+   is present: features without one fall back to `RCID`, and soundings append
+   their coordinates and depth, so a depth-only update gives a sounding a new
+   key. Cross-release matching needs `LNAM` itself. If tile57's output drops
+   `LNAM`, that is an upstream issue worth raising, and it is what any release-to-release
    change report needs.
 
 Inspection cards and the offline bundle are less likely to land. The cards
