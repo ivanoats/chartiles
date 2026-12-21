@@ -6,11 +6,30 @@ Both preserve its NOAA source reference. Open Waters tells a renderer which
 wreck symbol to draw. CharTiles gives a developer a key to find that record
 again in the same release.
 
-That distinction is worth testing with someone who maintains a marine web
-map. Open Waters already distributes thousands of NOAA charts. Keep the
-Puget Sound pilot focused on what a developer can do with one regional
-archive. Can they inspect a feature, explain its source, and tell what changed
-when they install an update?
+Start with a [Shilshole verification fixture](implementation-plan.md#shilshole-verification-fixture).
+Can two independent pipelines recover the same wreck, keep its depth unknown
+and explain what happens to nearby contours at a tile edge? Keep the regional
+archive and inspector as a way for developers to reproduce the results.
+
+## What changed after the community discussion
+
+In the Open Waters Discord general channel on December 20, 2026 (Pacific
+time), developers raised two related problems. Checking the portrayal of
+every S-57 class and attribute is more work than any participant reported
+finishing. And people building chart applications can reasonably disagree
+about which chart should win where adjacent cells overlap. One application
+developer called out this choice as a concern for their own map.
+
+One proposal was to pool work on a single chart engine. Another was to share
+verification cases that different engines could run. The tile57 developer
+also described using human-reviewed reference images to catch regressions
+in [another project](https://github.com/beetlebugorg/ztk/tree/main/tests/golden).
+Shared cases let us start on both problems without asking anyone to switch
+languages or adopt a particular renderer.
+
+We offered a Puget Sound comparison and asked whether a catalog issue would
+help. No one had committed to running the fixture or changing the catalog
+at the time of this review. These priorities are ours.
 
 ## What we compared
 
@@ -59,14 +78,12 @@ current NOAA releases. The [weekly workflow](https://github.com/openwatersio/cha
 describes intent. Show users the last successful check and publication
 separately. One snapshot tells us little about ongoing reliability.
 
-The [Publish runs](https://github.com/openwatersio/chart-catalog/actions/workflows/publish.yml)
-explain the gap. The schedule ran every Monday from 2026-08-24 to 2026-10-19
-and every run passed. Then the runs stop, with no failures. The repository
-had no commits between 2026-08-19 and 2026-11-21, and GitHub disables
-scheduled workflows in public repositories after 60 days without activity.
-The dates fit, though only the maintainers can confirm it. Later commits
-don't re-enable a disabled schedule. The four cells where CharTiles is newer
-are NOAA updates issued 2026-11-20.
+The [Publish history](https://github.com/openwatersio/chart-catalog/actions/workflows/publish.yml)
+shows nine successful Monday runs from August 24 through October 19, 2026.
+At review time the [workflow API](https://api.github.com/repos/openwatersio/chart-catalog/actions/workflows/publish.yml)
+reported `active` and no later run appeared in the history. The cause of the
+gap is unknown. All four newer revisions in our manifest were issued on
+November 20.
 
 The byte totals compare one clipped regional file with the sum of advertised
 whole-cell sizes. Extents, zooms, layers and encoding differ. A useful
@@ -128,10 +145,10 @@ calling a missing key a removed hazard.
 The build in [`bin/s57-to-tiles`](https://github.com/openwatersio/enc-tiles/blob/49732a54bdeb2680c185686de2eab791aab3f36b/bin/s57-to-tiles)
 runs `ogr2ogr` to PMTiles per cell and gives each usage band its own zoom
 window. The [Makefile](https://github.com/openwatersio/enc-tiles/blob/49732a54bdeb2680c185686de2eab791aab3f36b/Makefile)
-then joins every cell with `tile-join`. Nothing fills a band's gaps at finer
-zooms, so the map goes blank past zoom 12 outside harbor coverage, and
-overlapping cells in one band both draw. CharTiles' coverage policy already
-handles both. Work on the S-52 styles stopped with the November 2025 PresLib
+then joins the cells with `tile-join`. Approach cells end at zoom 12.
+The build has no fallback where finer coverage is absent and no ownership
+rule for overlaps within a band. CharTiles' coverage policy handles both.
+Work on the S-52 styles stopped with the November 2025 PresLib
 update. June 2026 added a NOAA publishing workflow and a viewer deploy, and the organization's
 newer chart work uses tile57.
 
@@ -139,32 +156,36 @@ The style generator is the useful part. [`packages/s52`](https://github.com/open
 holds the S-52 Presentation Library colour tables for day, dusk and night
 and its look-up tables as JSON. [`packages/styles`](https://github.com/openwatersio/enc-tiles/tree/49732a54bdeb2680c185686de2eab791aab3f36b/packages/styles)
 turns look-ups into MapLibre layers and sets `promoteId: "LNAM"`. Of the
-conditional symbology procedures, only `DEPARE03`, `DEPCNT03`, `SEABED01`
-and `SAFCON01` exist. Lights, rocks, wrecks and soundings are still TODOs.
-If CharTiles adds a vector chart view, take the colour tables and the
-SCAMIN filter rather than picking colours by hand.
+[conditional symbology procedures](https://github.com/openwatersio/enc-tiles/blob/49732a54bdeb2680c185686de2eab791aab3f36b/packages/styles/src/instructions/CALLSYMPROC.ts),
+the dispatcher registers `DEPARE03`, `DEPCNT03` and an empty `RESTRN01`.
+The depth procedures call helpers for seabed color and contour labels.
+Lights, rocks, wrecks and soundings still lack their conditional procedures.
+Study the scale filters and palette handling if legibility becomes a pilot
+issue. Check the rights to the presentation library before reusing assets.
 
 ## What CharTiles could contribute
 
-Ordered by how likely Open Waters is to want it and how little it costs.
-
-1. **Restart their schedule.** Report the stalled Publish workflow and offer
-   a check that fails when `ow:generated` falls more than two cadence periods
-   behind.
-2. **Compare two pipelines on one fixture.** Build the same Puget Sound
-   cells with GDAL and tippecanoe and with tile57. Compare feature counts by
-   cell and class, and seams around Shilshole and Admiralty Inlet.
-3. **Small catalog fixes.** A CharTiles entry in the app's
-   [chart catalog](https://github.com/openwatersio/OpenWaters/blob/389248e97cf7e5ec65f0be5c2d231558edb6e7bb/docs/charts/catalog-spec.md),
-   which accepts `pmtiles` and `style` sources. Their
-   [alternatives doc](https://github.com/openwatersio/chart-catalog/blob/706fa61b82d0af6f13d5ec325d5ad81c1177f43c/docs/alternatives.md)
-   says items fail STAC 1.0.0 on one missing `links` property. The tile57
-   metadata also reports `format: "pbf"` for MLT tiles.
-4. **The merged regional asset.** The same alternatives doc wants a merged
-   per-region asset "once a consumer defines what a region is." CharTiles'
-   archive is MVT with its own layers and theirs is MLT with tile57's, so
-   the contribution is the coverage policy, not our file. Start with a
-   conversation.
+1. **Share one verification case first.** Supply pinned inputs, expected
+   observations and a short discrepancy report. A renderer can produce
+   several symbols for one object. Compare source records before comparing
+   decoded tiles or screenshots. Keep Python/GDAL as an independent check
+   on tile57. Agreement alone cannot establish correctness.
+2. **Test adjacent chart ownership.** Show which cell owns a location on
+   either side of a zoom transition and why. Separate a deliberate policy
+   difference from a dropped feature. The catalog's
+   [alternatives document](https://github.com/openwatersio/chart-catalog/blob/706fa61b82d0af6f13d5ec325d5ad81c1177f43c/docs/alternatives.md)
+   considers regional assets. Offer a test of our [coverage policy](coverage-policy.md)
+   before proposing a common merge step. Our MVT layers and tile57's MLT
+   portrayal layers have different schemas.
+3. **Monitor catalog freshness.** If the maintainers want it, check the
+   public generation date independently of the publishing job. Alert after
+   two missed weekly publications. A stopped job cannot report its own absence.
+4. **Test catalog interoperability.** Check the missing STAC item links
+   described in the alternatives document and the MLT metadata mismatch
+   above. The app's [catalog spec](https://github.com/openwatersio/OpenWaters/blob/389248e97cf7e5ec65f0be5c2d231558edb6e7bb/docs/charts/catalog-spec.md)
+   accepts PMTiles, but its [preview code](https://github.com/openwatersio/OpenWaters/blob/389248e97cf7e5ec65f0be5c2d231558edb6e7bb/src/charts/sources.ts)
+   skips remote PMTiles. Test a compatible style, download and offline
+   display in the app before proposing a CharTiles entry.
 
 Inspection cards and the offline bundle are less likely to fit. The cards
 read our schema, and the app already handles offline downloads.
@@ -188,9 +209,8 @@ The [mobile app](https://github.com/openwatersio/OpenWaters/tree/389248e97cf7e5e
 already handles chart installation, tracks, routes and instruments.
 The [wider ecosystem](https://openwaters.io/) includes Slackwater for tides,
 Aiscast for vessel traffic, Crowd Depth for observations and Stillwell for
-water levels. Start a technical conversation with a shared Shilshole fixture
-or a catalog compatibility test. Revisit a tile57 backend only if it can
-preserve the inspection contract and reduce maintenance.
+water levels. Revisit a tile57 backend only if it can preserve the inspection
+contract and reduce maintenance.
 
 Check licenses at the component level before reuse. The catalog and Seamap
 style package are MIT, enc-tiles is Apache 2.0 and Seascape's pipeline is

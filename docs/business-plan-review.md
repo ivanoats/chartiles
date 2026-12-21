@@ -1,9 +1,10 @@
 # Business plan review
 
-Originally reviewed 2026-09-29. Updated 2026-12-21 for Open Waters. The
-original funding and pricing analysis retains its September assumptions.
+Originally reviewed 2026-09-29. Updated 2026-12-21 for the Open Waters review
+and community discussion. The original funding and pricing analysis retains
+its September assumptions.
 
-ChartTiles has a credible engineering direction and a useful inspection prototype.
+CharTiles has a credible engineering direction and a useful inspection prototype.
 The business plan does not yet demonstrate a repeatable path to paying its
 maintainer. Its strongest choices are open-source distribution, a bounded region,
 and a simple delivery architecture. Its weakest assumptions are an uncontested
@@ -140,6 +141,29 @@ Recommendation: use separate adoption, commercial, and funding gates. Cap the
 next discovery cycle's hours. If evidence is weak, reduce business investment
 without declaring the open-source project a failure.
 
+## What the Open Waters discussion changes
+
+The [December 20 discussion](open-waters-lessons.md#what-changed-after-the-community-discussion)
+gives us a specific question to test. Can a second team use a shared case
+to find a chart discrepancy and explain whether it came from the source,
+the merge policy, tile encoding or display? Developers described the work
+of checking portrayal and choosing between adjacent charts. Nobody agreed
+to adopt CharTiles, fund a test suite or buy a service. Count this as
+community feedback, separate from interviews and pilot commitments.
+
+Make the [Shilshole verification fixture](implementation-plan.md#shilshole-verification-fixture)
+the interview example. Keep the cases, checks and report format open.
+An independent run is evidence of adoption. Record setup time, where the
+team needed help and whether the report changed a decision. If another
+team can use the cases with its own tooling, that is useful even if it never
+uses our tiles.
+
+Test a paid service only where a team already spends time investigating
+discrepancies. Offer to run the cases against one of its builds, trace one
+difference to the affected records and supply a repeatable regression test.
+Measure investigation hours and the time the team saves. Exclude navigation
+certification and any guarantee of complete chart coverage.
+
 ## Proposed next 30 days
 
 These are suggested decision thresholds, not forecasts:
@@ -156,8 +180,8 @@ These are suggested decision thresholds, not forecasts:
    problem and one accepts a paid pilot. If interest remains generic praise or free
    usage, narrow the buyer hypothesis or maintain the project as bounded OSS work.
 
-During this cycle, prioritize integration documentation, source/update visibility,
-and defects that block the trial. Defer national coverage, a complete S-52 engine,
+Prioritize discovery before expanding the fixture. Prioritize defects that block the trial.
+Defer national coverage, a complete S-52 engine,
 and subscription infrastructure until a buyer need justifies them. Further
 inspection cards should follow observed user problems rather than completeness.
 
@@ -167,18 +191,19 @@ inspection cards should follow observed user problems rather than completeness.
 > map, trace each selection to its source chart and reproduce it offline.
 
 Test that claim against the team's current workflow. Start with the
-[Shilshole exercise](implementation-plan.md#sequence). Ask what happened
+[Shilshole verification cases](implementation-plan.md#shilshole-verification-fixture). Ask what happened
 during their last chart update, how they checked it, what broke and who paid
 for the work. Include Open Waters as an alternative when a team needs
 individual chart downloads. Record when that option meets the need.
 
 | Cost the team can document | Fixed-scope pilot to offer | Evidence to collect |
 | --- | --- | --- |
+| Investigating a chart regression | Reproduce one discrepancy and deliver a test | Time to isolate the cause and a rerun by the team |
 | Integrating and composing charts | Add regional inspection layers to one existing app | Time to first usable feature and code the team must maintain |
 | Checking releases and explaining discrepancies | Compare two releases, report changes and rehearse rollback | Staff time, unresolved differences and recovery time |
 | Updating disconnected installations | Deliver and verify one private regional bundle | Transfer size, installation time and successful offline inspection |
 
-Keep the tools, schema and example open. Quote integration, validation or
+Keep the tools, schema and example open. Quote investigation, integration or
 support work only when a buyer identifies a costly task. Define the region,
 update expectations, exclusions and acceptance test together. No service
 cadence is promised. If the free alternatives solve the problem, count that

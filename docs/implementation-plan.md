@@ -3,13 +3,14 @@
 Last revised 2026-12-21. The Puget Sound pipeline, raster display, offline
 packaging, and light and hazard inspection cards are implemented. The public
 Astro site includes a Markdown developer guide, a blog, and the CUGOS talk.
+The next engineering deliverable is the [Shilshole verification fixture](#shilshole-verification-fixture).
 The objective is a trustworthy inspection pilot and one external developer
 integration. Full S-52 rendering remains outside the current scope.
 
 The [Open Waters comparison](open-waters-lessons.md) informs the regional pilot.
 The [Njord source review](njord-implementation-lessons.md) informs the technical
 work. The [business-plan critique](business-plan-review.md) records the assumptions
-that still need customer validation. Neither changes the static-serving decision.
+that still need customer validation. Static delivery remains in place.
 The original Phase 0–6 plan is kept in
 [implementation-plan-history.md](implementation-plan-history.md); where it
 disagrees with this file, this file wins.
@@ -24,6 +25,7 @@ disagrees with this file, this file wins.
 | Public site and Markdown blog | Astro site deployed. First post is ready for the public blog. | [PR #14](https://github.com/ivanoats/chartiles/pull/14) |
 | CUGOS talk and pilot materials | Deck and guides merged. Sessions and interview outcomes remain to be recorded. | [PR #12](https://github.com/ivanoats/chartiles/pull/12), [PR #13](https://github.com/ivanoats/chartiles/pull/13) |
 | Business review | Overdue, was due 2026-10-29 | [Evidence log](#evidence-log) |
+| Shilshole verification fixture | Next engineering priority, not started | [Acceptance criteria](#shilshole-verification-fixture) |
 | Slice 2 — Build-time aid associations | Not started | — |
 | Slice 3 — Verified managed updates | Merged, bootstrap dry run passed, uploads off | `pipeline/check_updates.py`, [managed updates](managed-updates.md) |
 | Slice 4 — Multi-scale coverage policy | Released 2026-12-15, manual seam review remains | [PR #17](https://github.com/ivanoats/chartiles/pull/17), [PR #19](https://github.com/ivanoats/chartiles/pull/19), [coverage policy](coverage-policy.md) |
@@ -33,15 +35,61 @@ Update this table in the same pull request that changes a slice's state.
 
 ## Sequence
 
-1. Hold the business review. If no interviews have happened, they are the next
-   action, ahead of more code.
-2. Run the [quickstart](developer-quickstart.md) in one external MapLibre app.
-   Record time to inspect the Shilshole wreck, identify its source revision
-   and recover the same record from a saved release digest and feature key.
-3. Finish the manual seam review and check the final archive before extending
-   coverage toward Deception Pass. Keep the 120-cell release as the baseline.
+1. Hold the overdue business review and prioritize developer interviews.
+   Bring the bounded Shilshole fixture below to those interviews. Defer
+   additional engineering slices until the
+   [review and stop conditions](#review-and-stop-conditions) allow them.
+   The [Open Waters discussion](open-waters-lessons.md#what-changed-after-the-community-discussion)
+   identified a shared testing problem. It did not establish a buyer.
+2. Use the same wreck in the [quickstart](developer-quickstart.md) with an
+   external MapLibre developer. Time the first inspection, identification of
+   the source revision and recovery of the record from a saved release digest and feature key.
+3. Apply the fixture method to adjacent chart ownership at Admiralty Inlet.
+   Finish the [manual seam review](#slice-4--multi-scale-coverage-policy)
+   before expanding toward Deception Pass. Keep the 120-cell baseline.
 4. Use the [pilot criteria](#choosing-between-slice-2-and-slice-3) to select
    further work. Keep the regional MVT archive and static delivery model.
+
+## Shilshole verification fixture
+
+Start with NOAA cell `US5SEAGK`. Extend the [existing extracts and tests](../tests/fixtures/README.md)
+into a case another project can run independently. Pin edition, update,
+input SHA-256, bounds, zooms, tool versions and output digest. Check the
+revision of each extract before combining evidence. Report unmatched inputs
+as incomparable. The public catalogs alone cannot guarantee identical inputs.
+
+| Case | Expected observation |
+| --- | --- |
+| [Entrance buoys](feature-inspection.md) | Resolve explicit links to the green and red lights. Preserve color and the 2.5 s period for each. |
+| [Wreck](open-waters-lessons.md#repeating-the-wreck-check) | Match the position, class and source reference. Unknown depth stays unknown through inspection. |
+| [Depth geometry](../tests/fixtures/README.md#shilshole-depth-geometry) | Preserve the six recorded contour endpoints from five lines. Distinguish a source termination from a new break at a tile edge. |
+
+### Acceptance criteria
+
+Limit the first deliverable to the three cases above.
+
+- Document one repeatable local command and a small machine-readable file of
+  expected observations. Include NOAA attribution and the inspection-only
+  limitation. Require no hosted service or particular renderer to read the case.
+- Run the CharTiles path. Compare the selected source records, decoded
+  geometry and attributes, then inspection cards. Mark missing second-engine
+  results untested. External participation is optional.
+- Demonstrate a passing control and failures for a lost contour crossing and
+  an unknown depth changed to zero. Report the stage, location, source record,
+  expected and observed values. Use the [tile checks](#proposed-checks-on-the-published-format)
+  for boundary tolerances.
+
+### Later comparisons
+
+When a second engine participates, document its inputs and results. Account
+for clipped fragments, buffer copies, scale rules and multiple symbols per
+object. Keep ambiguous matches and unsupported observations separate from
+failures. Consider split soundings only if the pilot adds that class.
+
+- Expand tracking of extraction, attributes, geometry, portrayal and human review by
+  object class. Use human-approved images per renderer for visual regressions.
+  Keep shared expectations independent of pixel styling. Leave unreviewed
+  images pending and make no claim of comprehensive S-57 coverage.
 
 ## The pilot
 
@@ -202,7 +250,7 @@ One row per conversation or session. Do not record private contact details here.
 
 | Date | Who (role, not name) | Type | Problem described | Budget or maintenance signal |
 | --- | --- | --- | --- | --- |
-| — | — | — | — | — |
+| 2026-12-20 Pacific | Chart developers | [Community discussion](open-waters-lessons.md#what-changed-after-the-community-discussion) | Shared verification and adjacent-cell selection | No budget or pilot commitment. Excluded from interview totals. |
 
 Target: five developer interviews and three sailor sessions.
 
@@ -213,8 +261,9 @@ review date and record the outcome below.
 
 At each review:
 
-- If fewer than five developer interviews are logged, interviews take priority
-  over starting a new slice.
+- If fewer than five developer interviews are logged, interviews take priority over
+  further engineering. Use the three-case fixture for discovery and defer
+  expanding it or starting another slice.
 - If the interviews show no developer with a budgeted problem this project
   addresses, pause new feature work and revisit the buyer hypothesis in
   [business-plan-review.md](business-plan-review.md) before building more.
