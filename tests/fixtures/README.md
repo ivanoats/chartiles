@@ -113,6 +113,55 @@ symbols as extra source records. The case covers four classes at one zoom.
 It does not exercise cross-band selection, split soundings or all possible
 breaks. The older endpoint test still checks zooms 13 through 16.
 
+### Reproduce the tile57 comparison
+
+Run the [adapter](../../scripts/tile57/run.mjs) from the repository root.
+Use Node 24.14 or later, npm, a C compiler named `cc` and `unzip`. The
+example below was tested on Apple Silicon macOS. For another Unix target,
+choose the matching SDK tarball from the
+[tile57 0.4.0 release](https://github.com/beetlebugorg/tile57/releases/tag/v0.4.0)
+and verify it against the release's SHA256SUMS. The SDK directory must
+contain `bin/tile57`, `include/tile57.h` and `lib/libtile57.a`.
+
+```sh
+npm ci --ignore-scripts
+mkdir -p build
+sdk=tile57-0.4.0-aarch64-macos
+release=https://github.com/beetlebugorg/tile57/releases/download/v0.4.0
+curl -fsSL "$release/$sdk.tar.gz" -o "build/$sdk.tar.gz"
+echo "1eccb3f3087965a26d76fcde858112605086e9adf1a4b3c8bae278487da91f29  build/$sdk.tar.gz" |
+  shasum -a 256 -c - && tar -xzf "build/$sdk.tar.gz" -C build
+curl -fsSL https://www.charts.noaa.gov/ENCs/US5SEAGK.zip -o build/US5SEAGK.zip
+```
+
+Once the files are local, the comparison runs offline.
+
+```sh
+npm run --silent verify:tile57 -- build/US5SEAGK.zip "build/$sdk"
+```
+
+If NOAA has replaced the ZIP, supply a retained copy matching the SHA-256
+in [shilshole-case.json](shilshole-case.json). The adapter stops before
+extraction on a mismatch. It checks the CLI and library versions, bakes a
+fresh single-cell archive, verifies the cell inventory, then compares the
+native feature export, decoded MLT tiles and native chart queries against
+the same expectations as CharTiles.
+
+**Expect exit 1 and a partial report** for the
+[recorded run](../../docs/implementation-plan.md#tile57-comparison).
+Check the JSON on stdout. CharTiles passed 29/29. tile57 passed 23/29
+with six `unsupported` findings and no failures. Four findings concern
+two missing explicit buoy references at source and tile stages. The other
+two concern linking the light reports to those buoys. The adapter checks
+the light titles but cannot establish a link by position. A failed check
+also exits nonzero, so inspect the findings before accepting a run.
+
+Each run prints a fresh ignored `build/shilshole-tile57-*` directory to
+stderr. It contains the inputs, archive, `inventory.json`, `source.json`,
+native `picks.jsonl`, normalized `observations.json` and `report.json`.
+To review the comparison again without the SDK, use the run's
+`observations.json` as standard input below.
+
 ### Supplying tile57 observations
 
 Export the CharTiles observations to see the wire format. Use a separate
