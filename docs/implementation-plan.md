@@ -35,12 +35,13 @@ Update this table in the same pull request that changes a slice's state.
 
 ## Sequence
 
-1. Build the Shilshole verification fixture. Run developer interviews and
-   the overdue business review in parallel. The [Open Waters discussion](open-waters-lessons.md#what-changed-after-the-community-discussion)
+1. Hold the overdue business review and prioritize developer interviews.
+   Bring the bounded Shilshole fixture below to those interviews. Defer
+   additional engineering slices until the review criteria are met. The [Open Waters discussion](open-waters-lessons.md#what-changed-after-the-community-discussion)
    identified a shared testing problem. It did not establish a buyer.
 2. Use the same wreck in the [quickstart](developer-quickstart.md) with an
-   external MapLibre developer. Time the first inspection and ask them to
-   recover the record from a saved release digest and feature key.
+   external MapLibre developer. Time the first inspection, identification of
+   the source revision and recovery of the record from a saved release digest and feature key.
 3. Apply the fixture method to adjacent chart ownership at Admiralty Inlet.
    Finish the [manual seam review](#slice-4--multi-scale-coverage-policy)
    before expanding toward Deception Pass. Keep the 120-cell baseline.
@@ -63,21 +64,27 @@ as incomparable. The public catalogs alone cannot guarantee identical inputs.
 
 ### Acceptance criteria
 
+Limit the first deliverable to the three cases above.
+
 - Document one repeatable local command and a small machine-readable file of
   expected observations. Include NOAA attribution and the inspection-only
   limitation. Require no hosted service or particular renderer to read the case.
-- Compare normalized source records by cell and class, then decoded tile
-  geometry and attributes, then display. Account for clipped fragments, buffer
-  copies, split soundings, scale rules and multiple symbols per source object.
-  Record unsupported classes and ambiguous matches separately from failures.
-- Run the CharTiles path and document how to supply tile57 results for the
-  same inputs. Report what each engine actually checked. Leave a missing
-  second run explicitly untested. External participation is optional.
+- Run the CharTiles path. Compare the selected source records, decoded
+  geometry and attributes, then inspection cards. Mark missing second-engine
+  results untested. External participation is optional.
 - Demonstrate a passing control and failures for a lost contour crossing and
   an unknown depth changed to zero. Report the stage, location, source record,
   expected and observed values. Use the [tile checks](#proposed-checks-on-the-published-format)
   for boundary tolerances.
-- Track extraction, attributes, geometry, portrayal and human review by
+
+### Later comparisons
+
+When a second engine participates, document its inputs and results. Account
+for clipped fragments, buffer copies, scale rules and multiple symbols per
+object. Keep ambiguous matches and unsupported observations separate from
+failures. Consider split soundings only if the pilot adds that class.
+
+- Expand tracking of extraction, attributes, geometry, portrayal and human review by
   object class. Use human-approved images per renderer for visual regressions.
   Keep shared expectations independent of pixel styling. Leave unreviewed
   images pending and make no claim of comprehensive S-57 coverage.
@@ -252,8 +259,9 @@ review date and record the outcome below.
 
 At each review:
 
-- If fewer than five developer interviews are logged, continue interviews alongside
-  the Shilshole fixture. Prioritize them over any subsequent feature slice.
+- If fewer than five developer interviews are logged, interviews take priority over
+  further engineering. Use the three-case fixture for discovery and defer
+  expanding it or starting another slice.
 - If the interviews show no developer with a budgeted problem this project
   addresses, pause new feature work and revisit the buyer hypothesis in
   [business-plan-review.md](business-plan-review.md) before building more.

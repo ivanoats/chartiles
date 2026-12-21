@@ -17,8 +17,8 @@ In the Open Waters Discord general channel on December 20, 2026 (Pacific
 time), developers raised two related problems. Checking the portrayal of
 every S-57 class and attribute is more work than any participant reported
 finishing. And people building chart applications can reasonably disagree
-about which chart should win where adjacent cells overlap. A developer
-working on Plotroom described that choice as a concern for their application.
+about which chart should win where adjacent cells overlap. One application
+developer called out this choice as a concern for their own map.
 
 One proposal was to pool work on a single chart engine. Another was to share
 verification cases that different engines could run. The tile57 developer

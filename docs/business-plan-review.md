@@ -4,7 +4,7 @@ Originally reviewed 2026-09-29. Updated 2026-12-21 for the Open Waters review
 and community discussion. The original funding and pricing analysis retains
 its September assumptions.
 
-ChartTiles has a credible engineering direction and a useful inspection prototype.
+CharTiles has a credible engineering direction and a useful inspection prototype.
 The business plan does not yet demonstrate a repeatable path to paying its
 maintainer. Its strongest choices are open-source distribution, a bounded region,
 and a simple delivery architecture. Its weakest assumptions are an uncontested
@@ -152,7 +152,7 @@ to adopt CharTiles, fund a test suite or buy a service. Count this as
 community feedback, separate from interviews and pilot commitments.
 
 Make the [Shilshole verification fixture](implementation-plan.md#shilshole-verification-fixture)
-the next engineering priority. Keep the cases, checks and report format open.
+the interview example. Keep the cases, checks and report format open.
 An independent run is evidence of adoption. Record setup time, where the
 team needed help and whether the report changed a decision. If another
 team can use the cases with its own tooling, that is useful even if it never
@@ -180,7 +180,7 @@ These are suggested decision thresholds, not forecasts:
    problem and one accepts a paid pilot. If interest remains generic praise or free
    usage, narrow the buyer hypothesis or maintain the project as bounded OSS work.
 
-Run discovery alongside the fixture. Prioritize defects that block the trial.
+Prioritize discovery before expanding the fixture. Prioritize defects that block the trial.
 Defer national coverage, a complete S-52 engine,
 and subscription infrastructure until a buyer need justifies them. Further
 inspection cards should follow observed user problems rather than completeness.
