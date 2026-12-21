@@ -9,13 +9,12 @@ function degrees(point, x, y, extent) {
 }
 
 function* parts(geometry, properties, line, x, y, extent) {
-  for (const part of geometry.coordinates) {
-    const coordinates = part.map(point => degrees(point, x, y, extent));
-    if (line) {
-      yield {geometry: {type: 'LineString', coordinates}, properties};
-    } else {
-      for (const xy of coordinates) yield {geometry: {type: 'Point', coordinates: xy}, properties};
-    }
+  const coordinates = geometry.coordinates.map(part =>
+    part.map(point => degrees(point, x, y, extent)));
+  if (line) {
+    yield {geometry: {type: 'MultiLineString', coordinates}, properties};
+  } else {
+    for (const xy of coordinates.flat()) yield {geometry: {type: 'Point', coordinates: xy}, properties};
   }
 }
 
@@ -47,9 +46,10 @@ function candidates(features, probe) {
   const near = [];
   for (const {geometry, properties: p} of features) {
     if (p.class !== probe.layer || (p.LNAM != null && p.LNAM !== probe.lnam)) continue;
-    for (const xy of positions(geometry, probe)) {
-      if (distance(xy, probe.xy) <= fixture.toleranceMeters) near.push({xy, p});
-    }
+    // Multiple endpoints or crossings of one feature are one candidate.
+    const [xy] = positions(geometry, probe)
+      .sort((a, b) => distance(a, probe.xy) - distance(b, probe.xy));
+    if (xy && distance(xy, probe.xy) <= fixture.toleranceMeters) near.push({xy, p});
   }
   return near;
 }

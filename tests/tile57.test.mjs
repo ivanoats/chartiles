@@ -76,3 +76,15 @@ test('a query label cannot override the picked wreck identity', async () => {
   assert.deepEqual(await inspect([pick]), {status: 'missing'});
   assert.deepEqual(await inspect([pick, {...pick, attributes: {LNAM: wreck.lnam}}]), {depthMeters: null});
 });
+
+test('nearby endpoints compete only across distinct contour features', async () => {
+  const probe = fixture.probes.find(p => p.id === 'end1');
+  const [lon, lat] = probe.xy;
+  const contour = {
+    geometry: {type: 'LineString', coordinates: [[lon + 0.000002, lat], probe.xy]},
+    properties: {class: 'DEPCNT', VALDCO: '91.4'}
+  };
+  const observe = async features => (await observeTile57(features, [], () => [])).source.end1;
+  assert.deepEqual(await observe([contour]), {xy: probe.xy, attributes: {VALDCO: 91.4}});
+  assert.deepEqual(await observe([contour, structuredClone(contour)]), {status: 'ambiguous'});
+});
