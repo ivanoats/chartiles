@@ -36,7 +36,10 @@ What Open Waters does not do, and ChartTiles does:
   a raster chart view. Open Waters has no inspection UI for ENC data.
 - **Keep releases fresh and reversible.** The catalog claims a weekly cadence
   but was last generated 2026-10-19, two months before this review. ChartTiles
-  has a daily check with a last-good rollback ([ADR-0012](adr/0012-managed-chart-updates.md)).
+  has an update checker, release verification and last-good rollback. The
+  daily scheduled workflow is written but not switched on, and
+  [ADR-0012](adr/0012-managed-chart-updates.md) is still proposed, so releases
+  are manual for now.
 - **Ship an offline bundle** with its own range server.
 
 Recommended, in order:
@@ -167,8 +170,8 @@ confirm it.
 | Unit of release | One archive per cell | One regional archive |
 | Quilting | Client-side, tile57 compositor | Build-time, with overlap and gap checks |
 | Portrayal | S-101 via tile57 | Raster view plus inspection cards |
-| Update detection | Edition/update per cell in `items.json` | Daily check, manifest, rollback |
-| Freshness seen | Last build 2026-10-19; four Puget Sound cells behind | Built 2026-12-15, daily check (ADR-0012) |
+| Update detection | Edition/update per cell in `items.json` | Update checker, manifest, rollback |
+| Freshness seen | Last build 2026-10-19; four Puget Sound cells behind | Built 2026-12-15 by hand; scheduled run written, not enabled |
 | Client needs | MLT-capable MapLibre, plus tile57 or own compositor to merge cells | Any MVT client and the PMTiles protocol |
 | Licence | MIT code, CC0 data | MIT code |
 
