@@ -37,7 +37,9 @@ Update this table in the same pull request that changes a slice's state.
 
 1. Hold the overdue business review and prioritize developer interviews.
    Bring the bounded Shilshole fixture below to those interviews. Defer
-   additional engineering slices until the review criteria are met. The [Open Waters discussion](open-waters-lessons.md#what-changed-after-the-community-discussion)
+   additional engineering slices until the
+   [review and stop conditions](#review-and-stop-conditions) allow them.
+   The [Open Waters discussion](open-waters-lessons.md#what-changed-after-the-community-discussion)
    identified a shared testing problem. It did not establish a buyer.
 2. Use the same wreck in the [quickstart](developer-quickstart.md) with an
    external MapLibre developer. Time the first inspection, identification of
