@@ -60,7 +60,7 @@ export function loadInputs(readFixture = read) {
   return {source, readTile};
 }
 
-function tileAt([lon, lat]) {
+export function tileAt([lon, lat]) {
   const n = 2 ** fixture.zoom;
   return [Math.floor((lon + 180) / 360 * n),
     Math.floor((1 - Math.asinh(Math.tan(lat * Math.PI / 180)) / Math.PI) / 2 * n)];
@@ -88,7 +88,7 @@ function crossings(line, probe) {
   return points;
 }
 
-function positions(geometry, probe) {
+export function positions(geometry, probe) {
   const {type, coordinates} = geometry;
   if (probe.layer !== 'DEPCNT') return type === 'Point' ? [coordinates] : [];
   if (!['LineString', 'MultiLineString'].includes(type)) return [];

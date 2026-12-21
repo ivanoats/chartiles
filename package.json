@@ -23,7 +23,8 @@
     "package:offline:raster": "npm run build && python3 pipeline/package_offline.py --include-raster",
     "build:site": "astro build && node scripts/stage-site.mjs",
     "talks:serve": "python3 -m http.server 8110 --bind 127.0.0.1 --directory talks",
-    "verify:shilshole": "node scripts/verify-shilshole.mjs"
+    "verify:shilshole": "node scripts/verify-shilshole.mjs",
+    "verify:tile57": "node scripts/tile57/run.mjs"
   },
   "dependencies": {
     "maplibre-gl": "^6.11.2",
@@ -31,10 +32,12 @@
   },
   "devDependencies": {
     "@mapbox/vector-tile": "^3.0.0",
+    "@maplibre/mlt": "1.3.0",
     "@playwright/test": "^1.63.0",
     "@sustainablewebsites/verdant-design": "0.1.1",
     "astro": "7.4.12",
     "pbf": "^5.1.2",
+    "rolldown": "1.2.19",
     "vite": "^8.3.3"
   },
   "allowScripts": {

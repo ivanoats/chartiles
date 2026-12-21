@@ -93,7 +93,8 @@ edition 1, update 1. The single-cell archive SHA-256 was
 | Decoded zoom 16 tiles | 13/13 | 11/13 | The same two references |
 | Inspection | 3/3 | 1/3 | Two explicit light-to-buoy associations |
 
-This was a local comparison with a separate adapter. It used tile57's
+[Reproduce the comparison](../tests/fixtures/README.md#reproduce-the-tile57-comparison)
+with the [adapter](../scripts/tile57/run.mjs). It uses tile57's
 `tile57_enc_features`, decoded MLT with @maplibre/mlt 1.3.0 and read
 `tile57_chart_query` results through `tile57_s57_report`. CharTiles used
 the pinned extracts and archive. Where LNAM was unavailable, the adapter
