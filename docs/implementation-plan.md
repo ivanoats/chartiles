@@ -3,7 +3,7 @@
 Last revised 2026-12-21. The Puget Sound pipeline, raster display, offline
 packaging, and light and hazard inspection cards are implemented. The public
 Astro site includes a Markdown developer guide, a blog, and the CUGOS talk.
-The next engineering deliverable is the [Shilshole verification fixture](#shilshole-verification-fixture).
+The [Shilshole verification fixture](#shilshole-verification-fixture) now runs locally.
 The objective is a trustworthy inspection pilot and one external developer
 integration. Full S-52 rendering remains outside the current scope.
 
@@ -25,7 +25,7 @@ disagrees with this file, this file wins.
 | Public site and Markdown blog | Astro site deployed. First post is ready for the public blog. | [PR #14](https://github.com/ivanoats/chartiles/pull/14) |
 | CUGOS talk and pilot materials | Deck and guides merged. Sessions and interview outcomes remain to be recorded. | [PR #12](https://github.com/ivanoats/chartiles/pull/12), [PR #13](https://github.com/ivanoats/chartiles/pull/13) |
 | Business review | Overdue, was due 2026-10-29 | [Evidence log](#evidence-log) |
-| Shilshole verification fixture | Next engineering priority, not started | [Acceptance criteria](#shilshole-verification-fixture) |
+| Shilshole verification fixture | CharTiles checks implemented, tile57 and visual review pending | [Run the case](../tests/fixtures/README.md#shared-shilshole-verification-case) |
 | Slice 2 — Build-time aid associations | Not started | — |
 | Slice 3 — Verified managed updates | Merged, bootstrap dry run passed, uploads off | `pipeline/check_updates.py`, [managed updates](managed-updates.md) |
 | Slice 4 — Multi-scale coverage policy | Released 2026-12-15, manual seam review remains | [PR #17](https://github.com/ivanoats/chartiles/pull/17), [PR #19](https://github.com/ivanoats/chartiles/pull/19), [coverage policy](coverage-policy.md) |
@@ -35,7 +35,7 @@ Update this table in the same pull request that changes a slice's state.
 
 ## Sequence
 
-1. Build the Shilshole verification fixture. Run developer interviews and
+1. Run the Shilshole case with a second engine. Hold developer interviews and
    the overdue business review in parallel. The [Open Waters discussion](open-waters-lessons.md#what-changed-after-the-community-discussion)
    identified a shared testing problem. It did not establish a buyer.
 2. Use the same wreck in the [quickstart](developer-quickstart.md) with an
@@ -49,8 +49,9 @@ Update this table in the same pull request that changes a slice's state.
 
 ## Shilshole verification fixture
 
-Start with NOAA cell `US5SEAGK`. Extend the [existing extracts and tests](../tests/fixtures/README.md)
-into a case another project can run independently. Pin edition, update,
+Run `npm run verify:shilshole` against NOAA cell `US5SEAGK`. The
+[shared case](../tests/fixtures/README.md#shared-shilshole-verification-case)
+uses the existing source extracts and browser tiles. Pin edition, update,
 input SHA-256, bounds, zooms, tool versions and output digest. Check the
 revision of each extract before combining evidence. Report unmatched inputs
 as incomparable. The public catalogs alone cannot guarantee identical inputs.

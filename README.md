@@ -102,6 +102,9 @@ To preview the complete site, use `npm run build:site` followed by
 the [browser fixtures](tests/fixtures/README.md) if you haven’t built charts.
 [Site and blog workflow](hosting/README.md#publish-the-viewer)
 
+Run `npm run verify:shilshole` after installing dependencies to check the
+[Shilshole source records, tiles and inspection cards](tests/fixtures/README.md#shared-shilshole-verification-case) offline.
+
 ## Contributing
 
 Read the [ADRs](docs/adr/README.md) before proposing architecture changes.

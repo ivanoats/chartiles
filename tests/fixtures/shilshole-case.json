@@ -1,0 +1,38 @@
+{
+  "id": "shilshole-v1",
+  "notice": "Derived from NOAA Electronic Navigational Charts. For inspection and testing only. Not for navigation.",
+  "input": {
+    "cell": "US5SEAGK",
+    "edition": 1,
+    "update": 1,
+    "sha256": "5cc74a0f8e47e3e0f1a223752470d1564be7e7ad81d7ef10da5a92d1656d9c82"
+  },
+  "bounds": [-122.473, 47.649, -122.398, 47.689],
+  "zoom": 16,
+  "toleranceMeters": 0.5,
+  "chartiles": {
+    "tools": {"GDAL": "3.13.3", "tippecanoe": "2.79.0"},
+    "parentSha256": "d3525e79cc428986f04a781b78c55910354c36e1b752cacb4cc3c06395de5a9d",
+    "outputSha256": "3baa873590205cc7882539e489fdd797e892e56981ee9635140c8f2531abe69a",
+    "extracts": {
+      "shilshole-features.json": "9baa7b5d099ae7a6c7c751daf8fe1e2f08bac72f1b75cd1ba4757a07258bcbfe",
+      "shilshole-hazards.json": "c1b676e7cb5ba87d5d6fcb1c8e0a9aadb7a91087c0fdc1b0c8ba042b3873b455",
+      "shilshole-depth.json": "c17e3b68b30b0ff6e71bb5ff4db90fe0280b79bbd5a31cd7c3729a5fe30ffe93"
+    }
+  },
+  "probes": [
+    {"id":"buoy1","layer":"BOYLAT","lnam":"0226F9FEFDBC270F","xy":[-122.4148803,47.6794031],"attributes":{"LNAM_REFS":["022600019A4E0001"],"COLOUR":["4"]}},
+    {"id":"buoy2","layer":"BOYLAT","lnam":"022600019A350001","xy":[-122.4159636,47.6775975],"attributes":{"LNAM_REFS":["022600019A360001"],"COLOUR":["3"]}},
+    {"id":"green","layer":"LIGHTS","lnam":"022600019A4E0001","xy":[-122.4148803,47.6794031],"attributes":{"COLOUR":["4"],"LITCHR":2,"SIGPER":2.5},"inspection":{"buoy":1,"notation":"Fl G 2.5s"}},
+    {"id":"red","layer":"LIGHTS","lnam":"022600019A360001","xy":[-122.4159636,47.6775975],"attributes":{"COLOUR":["3"],"LITCHR":2,"SIGPER":2.5},"inspection":{"buoy":2,"notation":"Fl R 2.5s"}},
+    {"id":"wreck","layer":"WRECKS","lnam":"0226EA5A5C0C1923","xy":[-122.4145,47.6766],"attributes":{"SORIND":"US,US,reprt,13thCGD,LNM 48/17","SORDAT":"20171128","VALSOU":null},"inspection":{"depthMeters":null}},
+    {"id":"end1","layer":"DEPCNT","lnam":"0226FF386A1D1923","xy":[-122.425499,47.688667],"attributes":{"VALDCO":91.4}},
+    {"id":"end2","layer":"DEPCNT","lnam":"0226EA1522131923","xy":[-122.438542,47.6736202],"attributes":{"VALDCO":91.4}},
+    {"id":"end3","layer":"DEPCNT","lnam":"02267E74F31A1923","xy":[-122.4310284,47.688667],"attributes":{"VALDCO":91.4}},
+    {"id":"end4","layer":"DEPCNT","lnam":"02267E74F31A1923","xy":[-122.4281976,47.688667],"attributes":{"VALDCO":91.4}},
+    {"id":"end5","layer":"DEPCNT","lnam":"0226C091FCAF1923","xy":[-122.438542,47.662413],"attributes":{"VALDCO":18.2}},
+    {"id":"end6","layer":"DEPCNT","lnam":"022690986C751923","xy":[-122.4069701,47.688667],"attributes":{"VALDCO":18.2}},
+    {"id":"west","layer":"DEPCNT","lnam":"0226EA1522131923","xy":[-122.4481201171875,47.65677907863282],"tile":[10476,22874],"attributes":{"VALDCO":91.4}},
+    {"id":"east","layer":"DEPCNT","lnam":"0226EA1522131923","xy":[-122.4481201171875,47.65677907863282],"tile":[10477,22874],"attributes":{"VALDCO":91.4}}
+  ]
+}
