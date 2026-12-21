@@ -8,6 +8,17 @@ function degrees(point, x, y, extent) {
   return [lon, lat];
 }
 
+function* parts(geometry, properties, line, x, y, extent) {
+  for (const part of geometry.coordinates) {
+    const coordinates = part.map(point => degrees(point, x, y, extent));
+    if (line) {
+      yield {geometry: {type: 'LineString', coordinates}, properties};
+    } else {
+      for (const xy of coordinates) yield {geometry: {type: 'Point', coordinates: xy}, properties};
+    }
+  }
+}
+
 function* tileFeatures(layers, x, y, probe) {
   const line = probe.layer === 'DEPCNT';
   for (const layer of layers) {
@@ -15,11 +26,7 @@ function* tileFeatures(layers, x, y, probe) {
     for (const {geometry, properties: p} of layer.getFeatures()) {
       if (p.cell !== fixture.input.cell || p.class !== probe.layer) continue;
       const properties = {...JSON.parse(p.s57), class: p.class};
-      for (const part of geometry.coordinates) {
-        const coordinates = part.map(point => degrees(point, x, y, layer.extent));
-        if (line) yield {geometry: {type: 'LineString', coordinates}, properties};
-        else for (const xy of coordinates) yield {geometry: {type: 'Point', coordinates: xy}, properties};
-      }
+      yield* parts(geometry, properties, line, x, y, layer.extent);
     }
   }
 }
@@ -36,7 +43,7 @@ function normalize(key, value) {
 }
 
 // Single-cell source export. The MLT reader also filters by cell before matching.
-function match(features, probe, fromTile) {
+function candidates(features, probe) {
   const near = [];
   for (const {geometry, properties: p} of features) {
     if (p.class !== probe.layer || (p.LNAM != null && p.LNAM !== probe.lnam)) continue;
@@ -44,6 +51,11 @@ function match(features, probe, fromTile) {
       if (distance(xy, probe.xy) <= fixture.toleranceMeters) near.push({xy, p});
     }
   }
+  return near;
+}
+
+function match(features, probe, fromTile) {
+  const near = candidates(features, probe);
   if (!near.length) return {status: 'missing'};
   // tile57 emits two symbol components for each entrance buoy.
   const pair = fromTile && probe.layer === 'BOYLAT' && near.length === 2

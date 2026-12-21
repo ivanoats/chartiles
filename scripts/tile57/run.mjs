@@ -10,22 +10,30 @@ import {observeTile57} from './observations.mjs';
 const script = name => fileURLToPath(new URL(name, import.meta.url));
 const hash = data => createHash('sha256').update(data).digest('hex');
 
-function checkInputs(zip, sdk) {
-  const bytes = readFileSync(zip);
+// SHA256SUMS from the tile57 v0.4.0 release, selected by Node's host target.
+const releases = {
+  'darwin-arm64': '1eccb3f3087965a26d76fcde858112605086e9adf1a4b3c8bae278487da91f29',
+  'darwin-x64': '4b95a701c87afac350ce08e4fedae10ed1d98b54dee938d13a5a718051813ea6',
+  'linux-arm64': '65577ae5d5f0bf8e101f37e6d380d9404306e925d76167ec30141a960b9b0df3',
+  'linux-x64': 'a633c63be078c077aa605e1fd2ee8b273078491b8fbbe963e7bbd508262ad98a'
+};
+
+export function checkInputs(read = readFileSync) {
+  const bytes = read('build/US5SEAGK.zip');
   if (hash(bytes) !== fixture.input.sha256) {
     throw new Error('Wrong NOAA ZIP. Expected SHA-256 ' + fixture.input.sha256);
   }
-  const cli = join(sdk, 'bin/tile57');
-  const version = spawnSync(cli, ['--version'], {encoding: 'utf8'});
-  if (version.error) throw version.error;
-  if (version.status !== 0 || (version.stdout + version.stderr).trim() !== 'tile57 0.4.0') {
-    throw new Error('Expected the tile57 0.4.0 release SDK');
+  const target = process.platform + '-' + process.arch;
+  const digest = releases[target];
+  if (!digest) throw new Error('Unsupported tile57 target: ' + target);
+  const archive = read('build/tile57-sdk.tar.gz');
+  if (hash(archive) !== digest) {
+    throw new Error('Wrong tile57 0.4.0 SDK for ' + target + '. Expected SHA-256 ' + digest);
   }
-
-  return {cli, bytes};
+  return {bytes, archive};
 }
 
-function extract(sdk, cli, bytes) {
+function extract({bytes, archive}) {
   mkdirSync('build', {recursive: true});
   const cwd = mkdtempSync(resolve('build/shilshole-tile57-'));
   console.error('Run directory:', cwd);
@@ -34,10 +42,13 @@ function extract(sdk, cli, bytes) {
   // Keep stdout reserved for the verifier's JSON.
   const command = (bin, args) => execFileSync(bin, args, {cwd, stdio: ['ignore', 2, 2]});
   write('US5SEAGK.zip', bytes);
-  command('cc', ['-std=c11', '-Wall', '-Wextra', '-I', join(sdk, 'include'),
-    script('extract.c'), join(sdk, 'lib/libtile57.a'), '-o', 'extract']);
+  write('sdk.tar.gz', archive);
+  mkdirSync(join(cwd, 'sdk'));
+  command('tar', ['-xzf', 'sdk.tar.gz', '-C', 'sdk', '--strip-components=1']);
+  command('cc', ['-std=c11', '-Wall', '-Wextra', '-I', 'sdk/include',
+    script('extract.c'), 'sdk/lib/libtile57.a', '-lm', '-o', 'extract']);
   command('unzip', ['-q', 'US5SEAGK.zip']);
-  command(cli, ['bake', 'US5SEAGK.zip', '-o', 'bake']);
+  command('./sdk/bin/tile57', ['bake', 'US5SEAGK.zip', '-o', 'bake']);
   const input = fixture.probes.filter(p => p.inspection).map(p => [p.id, ...p.xy].join(' ')).join('\n');
   const raw = execFileSync('./extract', {cwd, input, encoding: 'utf8'});
   write('picks.jsonl', raw);
@@ -87,12 +98,8 @@ function verify(observations, write) {
   process.exitCode = report.status ?? 1;
 }
 
-if (process.argv.length !== 4) {
-  console.error('Usage: npm run --silent verify:tile57 -- US5SEAGK.zip path/to/tile57-sdk');
-  process.exitCode = 2;
-} else {
-  const sdk = resolve(process.argv[3]);
-  const {cli, bytes} = checkInputs(resolve(process.argv[2]), sdk);
-  const run = extract(sdk, cli, bytes);
+if (import.meta.main) {
+  if (process.argv.length !== 2) throw new Error('Use npm run --silent verify:tile57 without arguments');
+  const run = extract(checkInputs());
   verify(await decode(run), run.write);
 }

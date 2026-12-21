@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {spawnSync} from 'node:child_process';
+import {checkInputs} from '../scripts/tile57/run.mjs';
 import test from 'node:test';
 import {fixture, tileAt} from '../scripts/shilshole-observations.mjs';
 import {observeTile57} from '../scripts/tile57/observations.mjs';
@@ -11,11 +11,12 @@ const point = (probe, attrs) => ({geometry: {type: 'Point', coordinates: probe.x
   properties: {class: probe.layer, ...attrs}});
 
 test('wrong input stops before any SDK command', () => {
-  const run = spawnSync(process.execPath, ['scripts/tile57/run.mjs', 'package.json', 'missing-sdk'],
-    {encoding: 'utf8'});
-  assert.notEqual(run.status, 0);
-  assert.match(run.stderr, /Wrong NOAA ZIP/);
-  assert.equal(run.stdout, '');
+  const files = [];
+  assert.throws(() => checkInputs(name => {
+    files.push(name);
+    return Buffer.from('wrong edition');
+  }), /Wrong NOAA ZIP/);
+  assert.deepEqual(files, ['build/US5SEAGK.zip']);
 });
 
 test('source preserves a recorded zero and rejects a different identity', async () => {
