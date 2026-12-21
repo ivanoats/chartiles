@@ -53,3 +53,4 @@ historical context.
 - [Original business plan](business-plan.md) and [sustainability roadmap](roadmap.md)
 - [Njord implementation review](njord-implementation-lessons.md)
 - [Pelorus Nav and tile57 review](pelorus-tile57-lessons.md)
+- [Open Waters source and published chart comparison](open-waters-lessons.md)
