@@ -32,7 +32,7 @@ published catalog follows the tile57 path discussed in the
 
 | Question | CharTiles | Open Waters chart-catalog |
 | --- | --- | --- |
-| What does a client load? | One regional MVT archive in PMTiles | Selected cell archives in PMTiles. Both samples used MapLibre Tiles (MLT). |
+| What does a client load? | One regional MVT archive in PMTiles | Selected cell archives in PMTiles; the reviewed Open Waters tiles used MapLibre Tiles (MLT). |
 | Who resolves overlap? | The build ranks cells and clips features at each zoom | The consumer composes cells using coverage and ownership information |
 | What changes for an offline user? | Replace the regional archive when its content changes | Replace individual changed cells and keep composition metadata in sync |
 | How do I reproduce a selection? | Save the archive digest and feature key | Save the cell, digest and local copy. Published cell URLs can be reused. |
