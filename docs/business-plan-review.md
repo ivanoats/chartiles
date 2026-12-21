@@ -50,7 +50,7 @@ The [Open Waters comparison](open-waters-lessons.md) found public PMTiles
 assets for 7,114 NOAA cells, including every cell in our Puget Sound release.
 Their sample wreck retained source attributes too. A developer can already
 get converted charts and inspect records without hiring us. The four newer
-revisions in our snapshot give us no basis for promising better freshness.
+The four revision mismatches in our snapshot give us no basis for promising better freshness.
 
 Test whether a team saves enough work by integrating one regional archive,
 tracing features to a specific release and verifying updates. NOAA remains
