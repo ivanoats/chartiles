@@ -1,11 +1,12 @@
 # Implementation plan
 
-Last revised 2026-12-16. The Puget Sound pipeline, raster display, offline
+Last revised 2026-12-21. The Puget Sound pipeline, raster display, offline
 packaging, and light and hazard inspection cards are implemented. The public
 Astro site includes a Markdown developer guide, a blog, and the CUGOS talk.
 The objective is a trustworthy inspection pilot and one external developer
 integration. Full S-52 rendering remains outside the current scope.
 
+The [Open Waters comparison](open-waters-lessons.md) informs the regional pilot.
 The [Njord source review](njord-implementation-lessons.md) informs the technical
 work. The [business-plan critique](business-plan-review.md) records the assumptions
 that still need customer validation. Neither changes the static-serving decision.
@@ -34,15 +35,18 @@ Update this table in the same pull request that changes a slice's state.
 
 1. Hold the business review. If no interviews have happened, they are the next
    action, ahead of more code.
-2. Slice 2 or Slice 3, chosen by the review (see
-   [Choosing between Slice 2 and Slice 3](#choosing-between-slice-2-and-slice-3)).
-3. Review cross-band seams before expanding geographically.
+2. Run the [quickstart](developer-quickstart.md) in one external MapLibre app.
+   Record time to inspect the Shilshole wreck, identify its source revision
+   and recover the same record from a saved release digest and feature key.
+3. Finish the manual seam review and check the final archive before extending
+   coverage toward Deception Pass. Keep the 120-cell release as the baseline.
+4. Use the [pilot criteria](#choosing-between-slice-2-and-slice-3) to select
+   further work. Keep the regional MVT archive and static delivery model.
 
 ## The pilot
 
-Every slice below is justified by the pilot, so it needs a definition before
-Slice 2 or 3 starts. Fill these in at the business review; until then they are
-open questions, not assumptions.
+The integration exercise above is proposed. Agree on the following with a
+participant before treating it as a pilot.
 
 - **Participant:** to be decided. The working hypothesis from the business-plan
   critique is a small team maintaining a marine web application that needs
@@ -115,10 +119,10 @@ changed and newly relevant cells, flag withdrawals, build, validate, and publish
 the manifest last. Expose installed release, source revisions, last successful
 check, coverage, and download size. Retain the prior release for rollback.
 
-Decide where the scheduled job runs and how many prior releases to retain and
-for how long. Current GitHub Actions workflows check pull requests. Proposed in
-[managed updates](managed-updates.md#choices-proposed-here): a daily GitHub
-Actions run, and two releases kept, the installed one and its predecessor.
+The [daily workflow](../.github/workflows/chart-updates.yml) is implemented.
+The [managed updates runbook](managed-updates.md) covers activation and rollback.
+A bootstrap dry run passed. Uploads remain off. Verify the installed digest,
+last successful check and rollback with a pilot before offering a cadence.
 
 Acceptance: unchanged inputs are a no-op; missed runs catch up; incomplete catalogs
 and failed builds cannot replace a usable release; a rollback to the prior release
@@ -138,24 +142,43 @@ Proposed harbor/approach pairs are `US5OLMBC`/`US4WA1EI` and
 Record coordinates, zoom and source IDs for each discrepancy. A passing
 footprint check alone cannot establish physical feature continuity.
 
+### Proposed checks on the published format
+
+Extend the [pre-tiling audit](../pipeline/depth_audit.py) using the
+[Open Waters test designs](open-waters-lessons.md#what-to-adapt). Decode
+adjacent tiles from a candidate PMTiles file. Test a synthetic channel and
+shoal across tile and usage-band boundaries at two zooms. A deliberately
+dropped contour or depth band must fail, including when its neighbor is
+empty. A continuous feature within the encoding tolerance must pass.
+Report zoom, tile pair, depth, source cells and keys. Compare with the
+input before classifying a mismatch as a conversion defect. Keep manual
+review for differences already present in the source charts.
+
 ## Choosing between Slice 2 and Slice 3
 
-This is a decision for the business review, recorded here with its reason.
+Slice 3 has merged. The remaining choice is which problem to test with a
+pilot team.
 
-- Slice 2 improves a card that already works within a cell. Choose it first if
-  pilot participants need stable feature identity or links.
-- Slice 3 is required before promising managed updates, the job the business-plan
-  critique considers most likely to have a budget. Choose it first if interviews
-  confirm that.
-
-Decision: not yet made.
+- If a link breaks across tiles or zooms, test Slice 2 with the
+  [Pelorus association approach](pelorus-tile57-lessons.md).
+- If a team spends time verifying updates, exercise Slice 3 on two releases.
+  Compare source revisions and changed features separately. Report ambiguous
+  identity matches for review, especially when keys depend on record numbers
+  or coordinates. Demonstrate rollback before making a service commitment.
 
 ## Later, conditional on pilot feedback
 
-Light heights/ranges/sectors, day/dusk/night palettes, and richer vector symbols.
-Keep user-specific display settings out of shared static archives where possible.
-A complete S-52 engine, dynamic database tile server, and subscription machinery
-remain outside this sequence.
+- If a developer needs survey context, trial M_QUAL, CATZOC and survey dates
+  alongside the source revision. Preserve missing and conflicting values.
+- If integration requires copying viewer code, extract reusable MapLibre
+  sources and layers. If regional discovery becomes a problem, prototype a
+  catalog adapter alongside the release manifest.
+- If users struggle to read the chart, test label placement, light sectors
+  and optional scale filters while keeping hidden features inspectable.
+
+Defer nationwide hosting, full S-52 portrayal, a chartplotter, global
+bathymetry processing and subscription infrastructure. Compare tile57 against
+the same inspection fixtures before considering a pipeline change.
 
 ## Business track
 
@@ -193,10 +216,10 @@ At each review:
 - If fewer than five developer interviews are logged, interviews take priority
   over starting a new slice.
 - If the interviews show no developer with a budgeted problem this project
-  addresses, pause Slices 2–4 and revisit the buyer hypothesis in
+  addresses, pause new feature work and revisit the buyer hypothesis in
   [business-plan-review.md](business-plan-review.md) before building more.
-- Otherwise, fill in [The pilot](#the-pilot) and make the Slice 2 or Slice 3
-  decision.
+- Otherwise, fill in [The pilot](#the-pilot) and record the selected pilot
+  task and success criteria.
 
 Next review date: to be set.
 

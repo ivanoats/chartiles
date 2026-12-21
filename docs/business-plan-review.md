@@ -1,4 +1,7 @@
-# Business plan review — 2026-09-29
+# Business plan review
+
+Originally reviewed 2026-09-29. Updated 2026-12-21 for Open Waters. The
+original funding and pricing analysis retains its September assumptions.
 
 ChartTiles has a credible engineering direction and a useful inspection prototype.
 The business plan does not yet demonstrate a repeatable path to paying its
@@ -43,12 +46,15 @@ claim. This review inspected Njord's documentation, not its production quality.
 [OpenCPN chart formats](https://opencpn.org/wiki/dokuwiki/doku.php?id=opencpn%3Amanual_advanced%3Acharts%3Aformats).
 [Njord](https://github.com/manimaul/njord).
 
-Recommendation: compete on a specific combination to be tested: easy browser
-integration, inspectable attributes, explicit provenance, reproducible regional
-bundles, and delivery without a database-backed tile server. PMTiles conversion
-alone is a convenience, not a proven reason to pay. Treat NOAA as the authoritative
-source; describe ChartTiles as a derived product rather than claiming authority
-for the conversion.
+The [Open Waters comparison](open-waters-lessons.md) found public PMTiles
+assets for 7,114 NOAA cells, including every cell in our Puget Sound release.
+Their sample wreck retained source attributes too. A developer can already
+get converted charts and inspect records without hiring us. The four newer
+The four revision mismatches in our snapshot give us no basis for promising better freshness.
+
+Test whether a team saves enough work by integrating one regional archive,
+tracing features to a specific release and verifying updates. NOAA remains
+the authoritative source. CharTiles distributes a derived inspection product.
 
 ### 3. The plan mixes beneficiaries with buyers
 
@@ -157,12 +163,26 @@ inspection cards should follow observed user problems rather than completeness.
 
 ## Recommended positioning to test
 
-> ChartTiles helps marine web developers add inspectable NOAA chart features
-> without operating their own chart-processing stack. Use the open-source tools
-> yourself, or pay for integration and managed updates.
+> CharTiles helps marine web developers add NOAA chart features to an existing
+> map, trace each selection to its source chart and reproduce it offline.
 
-This is proposed positioning and a possible paid offer, not a claim that those
-services are already packaged or that demand has been demonstrated.
+Test that claim against the team's current workflow. Start with the
+[Shilshole exercise](implementation-plan.md#sequence). Ask what happened
+during their last chart update, how they checked it, what broke and who paid
+for the work. Include Open Waters as an alternative when a team needs
+individual chart downloads. Record when that option meets the need.
+
+| Cost the team can document | Fixed-scope pilot to offer | Evidence to collect |
+| --- | --- | --- |
+| Integrating and composing charts | Add regional inspection layers to one existing app | Time to first usable feature and code the team must maintain |
+| Checking releases and explaining discrepancies | Compare two releases, report changes and rehearse rollback | Staff time, unresolved differences and recovery time |
+| Updating disconnected installations | Deliver and verify one private regional bundle | Transfer size, installation time and successful offline inspection |
+
+Keep the tools, schema and example open. Quote integration, validation or
+support work only when a buyer identifies a costly task. Define the region,
+update expectations, exclusions and acceptance test together. No service
+cadence is promised. If the free alternatives solve the problem, count that
+against the offer and apply the stop conditions above.
 
 ## Confidence and limits
 
