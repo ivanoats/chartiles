@@ -28,8 +28,10 @@ function summarize(values) {
 function coverage(checks, layer) {
   const subset = checks.filter(c => c.layer === layer);
   const stage = name => subset.filter(c => c.stage === name);
-  const field = key => summarize(stage('tile').map(c =>
-    c[key] === undefined ? c.status : c[key] ? 'pass' : 'fail'));
+  const field = key => summarize(stage('tile').map(c => {
+    if (c[key] === undefined) return c.status;
+    return c[key] ? 'pass' : 'fail';
+  }));
   return {
     extraction: summarize(stage('source').map(c => c.status)),
     attributes: field('attributes'), geometry: field('geometry'),
@@ -67,17 +69,17 @@ export function evaluate(result) {
 }
 
 async function main() {
-  const {values} = parseArgs({options: {tile57: {type: 'string'}, observations: {type: 'boolean'}}});
+  const {values} = parseArgs({options: {tile57: {type: 'boolean'}, observations: {type: 'boolean'}}});
   const inputs = loadInputs();
   const local = inputs.incomparable ? inputs : await observe(inputs);
   const chartiles = evaluate(local);
-  const tile57 = values.tile57 === undefined ? {status: 'untested'}
-    : evaluate(JSON.parse(readFileSync(values.tile57, 'utf8')));
+  const tile57 = values.tile57 ? evaluate(JSON.parse(readFileSync(0, 'utf8')))
+    : {status: 'untested'};
   const {id, notice, input, bounds, zoom} = fixture;
   const report = {id, notice, input, bounds, zoom, chartiles, tile57};
   if (values.observations) report.observations = local;
   console.log(JSON.stringify(report, null, 2));
-  if (chartiles.status !== 'pass' || (values.tile57 !== undefined && tile57.status !== 'pass')) {
+  if (chartiles.status !== 'pass' || (values.tile57 && tile57.status !== 'pass')) {
     process.exitCode = 1;
   }
 }

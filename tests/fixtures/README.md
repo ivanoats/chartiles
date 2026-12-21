@@ -120,10 +120,10 @@ adapter to populate the same shape from the other engine's actual results.
 
 ```sh
 npm run --silent verify:shilshole -- --observations > reference.json
-npm run --silent verify:shilshole -- --tile57 tile57.json
+npm run --silent verify:shilshole -- --tile57 < tile57.json
 ```
 
-The input file has the shape of the **observations** member of reference.json,
+The command reads JSON from standard input in the shape of the **observations** member of reference.json,
 without the wrapper. The comparator consumes JSON, never an executable.
 It trusts the external producer's provenance. Hash the original NOAA ZIP
 before processing it. Preserve the case ID, input, test bounds and zoom.

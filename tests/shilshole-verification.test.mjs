@@ -1,8 +1,6 @@
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
-import {mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
-import {tmpdir} from 'node:os';
-import {join} from 'node:path';
+import {readFileSync} from 'node:fs';
 import {test} from 'node:test';
 import {fixture, loadInputs, observe} from '../scripts/shilshole-observations.mjs';
 import {evaluate} from '../scripts/verify-shilshole.mjs';
@@ -92,21 +90,18 @@ test('source failures, incomplete observations and incomparable inputs stay dist
   assert.equal(evaluate({...baseline, bounds:[]}).status, 'incomparable');
 });
 
-test('CLI distinguishes an absent engine from an explicitly partial comparison', t => {
+test('CLI distinguishes an absent engine from an explicitly partial comparison', () => {
   const run = (...args) => JSON.parse(execFileSync(process.execPath, ['scripts/verify-shilshole.mjs', ...args]));
   const control = run('--observations');
   assert.equal(control.tile57.status, 'untested');
   assert.deepEqual(control.observations, baseline);
-  const dir = mkdtempSync(join(tmpdir(), 'shilshole-'));
-  t.after(() => rmSync(dir, {recursive:true, force:true}));
-  const file = join(dir, 'observations.json');
+  const compare = sample => JSON.parse(execFileSync(process.execPath,
+    ['scripts/verify-shilshole.mjs', '--tile57'], {input: JSON.stringify(sample)}));
   const sample = {...control.observations, tools:{synthetic:'1'}};
-  writeFileSync(file, JSON.stringify(sample));
-  assert.equal(run('--tile57', file).tile57.status, 'pass');
+  assert.equal(compare(sample).tile57.status, 'pass');
   sample.tile.green = {status:'unsupported'};
   sample.tile.red = {status:'ambiguous'};
-  writeFileSync(file, JSON.stringify(sample));
-  assert.throws(() => run('--tile57', file), error => {
+  assert.throws(() => compare(sample), error => {
     const result = JSON.parse(error.stdout).tile57;
     assert.equal(result.status, 'partial');
     assert.deepEqual(result.findings.map(c => c.status), ['unsupported','ambiguous']);
@@ -128,11 +123,26 @@ test('rejects a different source revision or altered fixture bytes before decodi
   }
 });
 
-test('duplicated point identities require review instead of silently choosing a symbol', async () => {
-  const result = await altered(records => {
-    const wreck = records.find(f => f.properties.LNAM === '0226EA5A5C0C1923');
-    return wreck ? [...records, structuredClone(wreck)] : records;
+for (const shift of [0, 0.00001, 0.001]) {
+  test('duplicate wreck identity is ambiguous even with longitude offset ' + shift, async () => {
+    const result = await altered(records => {
+      const wreck = records.find(f => f.properties.LNAM === '0226EA5A5C0C1923');
+      if (!wreck) return records;
+      const duplicate = structuredClone(wreck);
+      duplicate.geometry.coordinates[0] += shift;
+      if (shift) duplicate.properties.VALSOU = 0;
+      return [...records, duplicate];
+    });
+    assert.equal(result.status, 'partial');
+    assert.equal(result.matrix.WRECKS.geometry, 'ambiguous');
+    assert.equal(result.matrix.WRECKS.inspection, 'ambiguous');
   });
-  assert.equal(result.status, 'partial');
-  assert.equal(result.matrix.WRECKS.geometry, 'ambiguous');
+}
+
+test('rejects a crossing probe away from the vertical tile edge', async t => {
+  const probe = fixture.probes.find(p => p.id === 'east');
+  const original = probe.xy;
+  t.after(() => { probe.xy = original; });
+  probe.xy = [original[0] + 0.0001, original[1]];
+  await assert.rejects(observe(inputs), /vertical edge/);
 });

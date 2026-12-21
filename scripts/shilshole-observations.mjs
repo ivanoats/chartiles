@@ -70,7 +70,13 @@ function tileAt([lon, lat]) {
 // A segment must extend into this tile's interior to count on this side.
 function crossings(line, probe) {
   const [edge] = probe.xy;
-  const side = probe.tile[0] === tileAt(probe.xy)[0] ? 1 : -1;
+  const boundary = (edge + 180) / 360 * 2 ** fixture.zoom;
+  const [xTile, yTile] = probe.tile;
+  if (!Number.isInteger(boundary) || ![boundary - 1, boundary].includes(xTile)
+      || tileAt(probe.xy)[1] !== yTile) {
+    throw new Error(probe.id + ' must lie on a vertical edge of the specified tile');
+  }
+  const side = xTile === boundary ? 1 : -1;
   const points = [];
   for (let i = 1; i < line.length; i++) {
     const [x, y] = line[i - 1], [u, v] = line[i];
@@ -85,7 +91,8 @@ function crossings(line, probe) {
 function positions(geometry, probe) {
   const {type, coordinates} = geometry;
   if (probe.layer !== 'DEPCNT') return type === 'Point' ? [coordinates] : [];
-  const lines = type === 'LineString' ? [coordinates] : type === 'MultiLineString' ? coordinates : [];
+  if (!['LineString', 'MultiLineString'].includes(type)) return [];
+  const lines = type === 'LineString' ? [coordinates] : coordinates;
   return lines.flatMap(line => probe.tile ? crossings(line, probe) : [line[0], line.at(-1)]);
 }
 
@@ -95,6 +102,7 @@ function observation(features, probe) {
     && (sourceLayer ?? p.source_layer) === probe.layer && p.LNAM === probe.lnam
     && p.feature_key === [p.source_cell, p.source_layer, p.LNAM].join(':'));
   if (!matches.length) return {status: 'missing'};
+  if (probe.layer !== 'DEPCNT' && matches.length > 1) return {status: 'ambiguous'};
   const candidates = matches.flatMap(feature => positions(feature.geometry, probe)
     .map(xy => ({xy, feature, offset: distance(xy, probe.xy)})));
   candidates.sort((a, b) => a.offset - b.offset);
