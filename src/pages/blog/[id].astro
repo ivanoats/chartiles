@@ -13,9 +13,8 @@ const {Content} = await render(post);
 ---
 <SiteLayout {title} {description} noindex={draft}>
   <article class="guide">
-    <p class="label"><a href="/blog/">Blog</a>{draft && ' · Draft'}</p>
     <h1>{title}</h1>
-    <p class="post-meta"><time datetime={date.toISOString().slice(0, 10)}>{formatDate(date)}</time></p>
+    <p class="post-meta"><a href="/blog/">Blog</a> <time datetime={date.toISOString().slice(0, 10)}>{formatDate(date)}</time>{draft && ' (Draft)'}</p>
     <div class="prose">
       <Content />
     </div>
