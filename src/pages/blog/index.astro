@@ -9,8 +9,8 @@ const posts = (await getPosts()).sort((a, b) => b.data.date.getTime() - a.data.d
     <p class="lede">Notes on building CharTiles and working with nautical chart data.</p>
     {posts.length ? <ul class="post-list">
       {posts.map(({id, data}) => (
-        <li class="card">
-          <p class="post-meta"><time datetime={data.date.toISOString().slice(0, 10)}>{formatDate(data.date)}</time>{data.draft && ' · Draft'}</p>
+        <li>
+          <p class="post-meta"><time datetime={data.date.toISOString().slice(0, 10)}>{formatDate(data.date)}</time>{data.draft && ' (Draft)'}</p>
           <h2><a href={`/blog/${id}/`}>{data.title}</a></h2>
           <p>{data.description}</p>
         </li>
