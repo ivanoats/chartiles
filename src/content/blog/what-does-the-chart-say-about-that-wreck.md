@@ -2,7 +2,7 @@
 title: What does the chart say about that wreck?
 description: A call with the people building open-source chartplotters gave me an idea for a small experiment with sailors near Shilshole.
 date: 2026-12-22
-draft: true
+draft: false
 ---
 
 Dirk Wahrheit needed a few minutes to haul his anchor. By the time he was underway, we could see the sunrise behind him at the helm of his catamaran. It was a beauty. Brandon Keepers joined from his pilothouse. I joined from Seattle, where I sail and make maps of Puget Sound.
