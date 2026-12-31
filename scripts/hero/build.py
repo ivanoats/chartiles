@@ -56,7 +56,8 @@ def cutout(photo):
     spars = (darkness < 0) | warm | (row < treeline - 90)
     alpha = smoothstep(distance, CLEAR, np.where(spars, SPARS, TREES))
 
-    # Below the treeline everything is subject, even where the mast matches the sky.
+    # Well below the treeline everything is subject, even where the mast matches the sky.
+    # The smoothed treeline can sit above the leaves, so the margin keeps those gaps clear.
     alpha[row > treeline + 60] = 1
 
     # Remove sky color from soft edges so they don't glow against the dark name.
