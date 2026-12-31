@@ -1,6 +1,6 @@
 /* Hallmark · shape: Map / Diagram · genre: editorial · theme: brand · redesign: full · draw: 8fe213
  * paper: Verdant surface-100 · accent: Verdant accent · display: Georgia · body: Verdant sans
- * hero: Stage (/), Banner (/integrate/, /blog/) · nav: masthead · footer: colophon · signature: Shilshole Bay chart plate
+ * hero: Stage (/), Banner (/integrate/, /blog/) · nav: masthead · footer: colophon · signature: Blue Star photo with the name behind the mast, Shilshole Bay chart plate
  * axes: light/roman-serif/cool · posture: restrained · v2.0.0 */
 /* Hallmark · pre-emit critique: P4 H4 E4 S5 R4 V3 · weakest: V, replace the equal feature cards with a field guide index */
 /* Hallmark · modes: light+dark · hero-review: ship · retain the inspection map for small soundings */
@@ -61,14 +61,6 @@ nav a[aria-current] { text-decoration-thickness: 2px; color: var(--colors-accent
   letter-spacing: -.04em;
   font-weight: 700;
 }
-.brand-mark {
-  width: 1.45rem;
-  aspect-ratio: 1;
-  border-radius: var(--radius-sm);
-  background:
-    linear-gradient(135deg, var(--color-clear) 37%, var(--colors-surface-100) 37% 48%, var(--color-clear) 48% 63%, var(--colors-surface-100) 63% 74%, var(--color-clear) 74%),
-    var(--colors-accent);
-}
 
 .theme-picker {
   position: relative;
@@ -124,6 +116,7 @@ nav a[aria-current] { text-decoration-thickness: 2px; color: var(--colors-accent
 .theme-picker input { accent-color: var(--colors-accent); }
 
 @media (max-width: 36rem) {
+  .photo-header .header-inner nav { grid-area: 1 / 1; justify-content: start; gap: var(--space-4); }
   .header-inner { grid-template-columns: minmax(0, 1fr) auto; gap: 0; padding-block: var(--space-1); }
   .header-inner nav { grid-area: 2 / 1 / 3 / -1; justify-content: space-between; gap: var(--space-2); }
   .theme-picker { grid-area: 1 / 2; }
@@ -132,15 +125,36 @@ nav a[aria-current] { text-decoration-thickness: 2px; color: var(--colors-accent
   .theme-icon { background: none; color: var(--color-system-ink); box-shadow: inset .4rem 0 0 currentColor; forced-color-adjust: none; }
 }
 
-.hero {
-  display: grid;
-  align-items: center;
-  gap: var(--column-gap);
-  padding-block: var(--space-6) var(--section-gap);
+/* Photo, name and cutout share one box, so they stay aligned at every size. */
+.hero { padding-block-end: var(--section-gap); }
+.hero-photo {
+  position: relative;
+  width: 100vw;
+  height: 64vw;
+  margin-inline: calc(50% - 50vw);
+  overflow: hidden;
 }
+.hero-scene {
+  position: absolute;
+  inset-block-end: 0;
+  inset-inline-start: 0;
+  width: 114vw;
+  aspect-ratio: 3 / 2;
+}
+.hero-scene > * { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; }
+.hero-scene path { fill: var(--hero-ink); }
+.hero-credit {
+  position: absolute;
+  inset-block-end: var(--space-2);
+  inset-inline-end: var(--gutter);
+  color: var(--hero-paper);
+  font-size: var(--type-body-sm);
+}
+.hero-content { display: grid; width: 100%; gap: var(--space-8); padding-block-start: var(--space-8); }
 .hero-copy { display: grid; min-width: 0; gap: var(--space-4); }
 .lede { max-width: 45ch; font-size: var(--text-lead); line-height: 1.45; }
 .notice { font-size: var(--type-body-sm); color: var(--colors-ink-muted); }
+.notice strong { white-space: nowrap; }
 .actions { margin-block-start: var(--space-2); }
 .action { justify-content: center; min-height: 48px; }
 .primary {
@@ -174,17 +188,57 @@ nav a[aria-current] { text-decoration-thickness: 2px; color: var(--colors-accent
   font-size: var(--type-body-sm);
 }
 .chart figcaption span:first-child { color: var(--colors-ink); font-weight: 650; }
-@media (min-width: 55rem) {
-  .hero {
-    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
-    padding-block: clamp(var(--space-12), 7vw, 6.5rem);
-  }
-  .hero-copy { gap: var(--space-6); }
-  .hero-copy .lede { max-width: 32ch; text-wrap: balance; }
+.hero .primary, .hero .primary:is(:hover, :active) {
+  border-color: var(--hero-accent);
+  background: var(--hero-accent);
+  color: var(--hero-ink);
 }
-@media (min-width: 36rem) and (max-width: 54.999rem) {
-  .hero { max-width: 40rem; margin-inline: auto; }
-  .chart img { max-height: 24rem; object-fit: cover; object-position: center 80%; }
+.hero .primary:hover { border-color: var(--hero-accent-strong); background: var(--hero-accent-strong); }
+/* The name on the photo replaces the small one. */
+.photo-header .wordmark { display: none; }
+.photo-header nav { grid-column: 1 / -2; justify-content: end; }
+@media (min-width: 44rem) and (max-width: 63.999rem) {
+  .chart { max-width: 40rem; }
+}
+@media (min-width: 64rem) {
+  .hero { position: relative; margin-block-end: var(--section-gap); padding: 0; color: var(--hero-paper); }
+  .hero-photo { height: max(42rem, 50vw); }
+  .hero-scene {
+    inset-block: auto 0;
+    width: max(100vw, 72rem);
+    transform: translateY(7%);
+  }
+  /* Deepen the bright water behind the introduction so white text stays readable. */
+  .hero-photo::after {
+    content: "";
+    position: absolute;
+    inset: 40% 38% 0 0;
+    background: radial-gradient(ellipse farthest-side at 30% 66%, color-mix(in srgb, var(--hero-ink) 80%, transparent) 40%, transparent);
+  }
+  .hero-credit { z-index: 1; }
+  .hero-content {
+    position: absolute;
+    inset-block-end: var(--space-8);
+    grid-template-columns: minmax(0, 27rem) 13.5rem;
+    align-items: end;
+    gap: var(--space-8);
+    padding: 0;
+  }
+  .hero-copy h1 { color: inherit; font-size: clamp(2.25rem, 3.4vw, 3.25rem); }
+  .hero .lede { font-size: 1.125rem; }
+  .hero .notice, .hero .secondary { color: inherit; }
+  .hero :focus-visible { outline-color: var(--hero-paper); }
+  .hero .chart { padding: var(--space-2); background: var(--hero-paper); }
+  .hero .chart img { border: 0; outline: 0; }
+  .hero .chart :is(figcaption, figcaption span) { color: var(--hero-ink); }
+
+  .photo-header .site-header { position: absolute; inset-inline: 0; z-index: 1; }
+  .photo-header .header-inner { border: 0; }
+  .photo-header .site-header :is(nav a, summary) { color: var(--hero-ink); }
+  .photo-header .theme-picker:is([open], :hover) summary { background: var(--hero-paper); }
+}
+@media (min-width: 100rem) {
+  .hero-content { grid-template-columns: minmax(0, 27rem) 18rem; }
 }
 
 .benefits h2 { margin-bottom: var(--space-8); }

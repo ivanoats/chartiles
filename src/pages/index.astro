@@ -1,32 +1,52 @@
 ---
 import SiteLayout from '../layouts/SiteLayout.astro';
-import hero from '../assets/shilshole.webp';
-import smallHero from '../assets/shilshole-small.webp';
+import {getImageSet} from '../components/hero-images.mjs';
+import {namePath} from '../components/hero-name.mjs';
+import chart from '../assets/shilshole.webp';
+import smallChart from '../assets/shilshole-small.webp';
+
+const photo = getImageSet('blue-star');
+const cutout = getImageSet('blue-star-cutout');
+const sizes = '(min-width: 64rem) max(100vw, 72rem), 114vw';
 ---
 <SiteLayout
-  title="Open chart data for marine apps"
+  title="Put NOAA chart data in your marine app"
   description="Add inspectable NOAA chart features to your marine web app. Explore 120 Puget Sound chart cells or use the open PMTiles archive with MapLibre."
+  photoHeader
 >
     <section class="hero" aria-labelledby="hero-title">
-      <figure class="chart">
-        <img src={hero.src}
-             srcset={`${smallHero.src} 420w, ${hero.src} 755w`}
-             sizes="(min-width: 84rem) 43rem, (min-width: 55rem) 50vw, (min-width: 44rem) 40rem, 92vw"
-             width="755" height="610" fetchpriority="high"
-             alt="CharTiles map centered on the two Shilshole Bay entrance buoys, with nearby depth soundings and contours.">
-        <figcaption>
-          <span>Shilshole Bay, Washington</span>
-          <span>NOAA ENC preview</span>
-        </figcaption>
-      </figure>
-      <div class="hero-copy">
-        <h1 id="hero-title">Open chart data for marine apps.</h1>
-        <p class="lede">Explore Puget Sound from Olympia to Admiralty Inlet.</p>
-        <div class="actions">
-          <a class="action primary" href="/inspect.html">Open the inspection map</a>
-          <a class="action secondary" href="/integrate/">Use the data</a>
+      <div class="hero-photo">
+        <div class="hero-scene">
+          <img {...photo} sizes={sizes} width="2400" height="1600" fetchpriority="high"
+               alt="The sailboat Blue Star at anchor in calm water off Langley, Washington, with two boats and a mountain behind.">
+          <svg viewBox="0 0 3000 2000" role="img" aria-label="CharTiles">
+            <path d={namePath} />
+          </svg>
+          <img {...cutout} sizes={sizes} width="2400" height="1600" alt="">
         </div>
-        <p class="notice">Experimental chart data. <strong>Not for navigation.</strong></p>
+        <p class="hero-credit">Blue Star at anchor, Langley, Washington</p>
+      </div>
+      <div class="shell hero-content">
+        <div class="hero-copy">
+          <h1 id="hero-title">Put NOAA chart data in your marine app.</h1>
+          <p class="lede">NOAA publishes chart pictures and raw chart data. CharTiles turns the raw data into one map file your app can use online or offline.</p>
+          <div class="actions">
+            <a class="action primary" href="/inspect.html">Open the inspection map</a>
+            <a class="action secondary" href="/integrate/">Use the data</a>
+          </div>
+          <p class="notice">Covers Puget Sound. Experimental data. <strong>Not for navigation.</strong></p>
+        </div>
+        <figure class="chart">
+          <img src={chart.src}
+               srcset={`${smallChart.src} 420w, ${chart.src} 755w`}
+               sizes="(min-width: 100rem) 18rem, (min-width: 64rem) 13.5rem, (min-width: 44rem) 40rem, 92vw"
+               width="755" height="610"
+               alt="CharTiles map centered on the two Shilshole Bay entrance buoys, with nearby depth soundings and contours.">
+          <figcaption>
+            <span>Shilshole Bay, Washington</span>
+            <span>NOAA ENC preview</span>
+          </figcaption>
+        </figure>
       </div>
     </section>
 
@@ -54,7 +74,7 @@ import smallHero from '../assets/shilshole-small.webp';
     <section id="developers" class="developer-panel" aria-labelledby="developers-title">
       <div>
         <h2 id="developers-title">Start with one regional archive.</h2>
-        <p>One PMTiles archive brings 120 NOAA chart cells to your MapLibre map, with more detail as you zoom in.</p>
+        <p>One PMTiles archive covers Puget Sound from Olympia to Admiralty Inlet. It brings 120 NOAA chart cells to your MapLibre map, with more detail as you zoom in.</p>
         <p>Read the release manifest for the archive URL, build date, and NOAA cell revisions. Then use the PMTiles protocol to add the vector source in MapLibre.</p>
         <div class="actions">
           <a class="action primary" href="https://chartiles-data.ivanstorck.workers.dev/charts/manifest.json">Open the release manifest</a>

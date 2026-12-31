@@ -5,6 +5,11 @@
   --color-panel: color-mix(in srgb, var(--colors-accent) 6%, var(--colors-surface-100));
   --color-clear: transparent;
   --color-system-ink: ButtonText;
+  /* The photo keeps its own colors in every theme. */
+  --hero-ink: #06243b;
+  --hero-paper: #fff;
+  --hero-accent: #f47b3a; /* Blue Star's kayak */
+  --hero-accent-strong: #ff9459;
   --container: 78rem;
   --gutter: clamp(var(--space-4), 4vw, var(--space-12));
   --column-gap: clamp(var(--space-8), 5vw, 4.5rem);
