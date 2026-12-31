@@ -17,6 +17,7 @@ The Verdant theme in `src/components/verdant-theme.mjs` supplies colors, spacing
 
 - Paper uses `--colors-surface-100`. Reserve `--color-panel` for the developer instructions and code examples.
 - Use `--color-heading` and `--font-display` for Georgia headings, with a local serif fallback.
+- The large homepage name is an outline of Encode Sans Expanded in small capitals, made by `scripts/hero/name.py`. It contrasts with the serif headings. Don't use that style elsewhere.
 - Use `--font-sans` for prose, navigation and captions. Reserve `--font-mono` for code.
 - Use `--container` for the page width, `--gutter` for the outer margins and `--column-gap` between columns.
 - Keep the article measure near 68 characters. Wrap long feature identifiers and code examples on small screens.

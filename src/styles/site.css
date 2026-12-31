@@ -142,7 +142,7 @@ nav a[aria-current] { text-decoration-thickness: 2px; color: var(--colors-accent
   aspect-ratio: 3 / 2;
 }
 .hero-scene > * { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; }
-.hero-scene text { fill: var(--hero-ink); font: 700 530px var(--font-display); }
+.hero-scene path { fill: var(--hero-ink); }
 .hero-credit {
   position: absolute;
   inset-block-end: var(--space-2);

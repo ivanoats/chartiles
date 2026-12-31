@@ -1,6 +1,7 @@
 ---
 import SiteLayout from '../layouts/SiteLayout.astro';
 import {getImageSet} from '../components/hero-images.mjs';
+import {namePath} from '../components/hero-name.mjs';
 import chart from '../assets/shilshole.webp';
 import smallChart from '../assets/shilshole-small.webp';
 
@@ -19,7 +20,7 @@ const sizes = '(min-width: 64rem) max(100vw, 72rem), 114vw';
           <img {...photo} sizes={sizes} width="2400" height="1600" fetchpriority="high"
                alt="The sailboat Blue Star at anchor in calm water off Langley, Washington, with two boats and a mountain behind.">
           <svg viewBox="0 0 3000 2000" role="img" aria-label="CharTiles">
-            <text x="150" y="905" textLength="2250" lengthAdjust="spacingAndGlyphs">CharTiles</text>
+            <path d={namePath} />
           </svg>
           <img {...cutout} sizes={sizes} width="2400" height="1600" alt="">
         </div>
