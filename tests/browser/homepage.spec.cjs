@@ -6,6 +6,19 @@ test('homepage links to the developer guide', async ({page}) => {
   await expect(page.getByRole('heading', {name: 'Add Puget Sound chart features to MapLibre.'})).toBeVisible();
 });
 
+for (const [width, height] of [[390, 844], [1024, 768], [1440, 900]]) {
+  test(`homepage photo and cutout stay aligned at ${width}px`, async ({page}) => {
+    await page.setViewportSize({width, height});
+    await page.goto('/');
+    const [photo, cutout] = await page.locator('.hero-scene img').evaluateAll(images =>
+      images.map(image => image.getBoundingClientRect().toJSON()));
+    expect(cutout).toEqual(photo);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    await expect(page.getByRole('link', {name: 'Open the inspection map'})).toBeInViewport();
+    await expect(page.getByText('Not for navigation.')).toBeInViewport();
+  });
+}
+
 test('homepage opens Shilshole and lets visitors inspect the wreck', async ({page}) => {
   await page.goto('/');
   await page.getByRole('link', {name: 'Explore near Shilshole'}).click();
