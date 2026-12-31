@@ -212,7 +212,7 @@ nav a[aria-current] { text-decoration-thickness: 2px; color: var(--colors-accent
     content: "";
     position: absolute;
     inset: 44% 38% 0 0;
-    background: radial-gradient(ellipse farthest-side at 30% 70%, color-mix(in srgb, var(--hero-ink) 72%, transparent) 30%, transparent);
+    background: radial-gradient(ellipse farthest-side at 30% 70%, color-mix(in srgb, var(--hero-ink) 80%, transparent) 34%, transparent);
   }
   .hero-credit { z-index: 1; }
   .hero-content {
