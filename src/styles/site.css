@@ -154,6 +154,7 @@ nav a[aria-current] { text-decoration-thickness: 2px; color: var(--colors-accent
 .hero-copy { display: grid; min-width: 0; gap: var(--space-4); }
 .lede { max-width: 45ch; font-size: var(--text-lead); line-height: 1.45; }
 .notice { font-size: var(--type-body-sm); color: var(--colors-ink-muted); }
+.notice strong { white-space: nowrap; }
 .actions { margin-block-start: var(--space-2); }
 .action { justify-content: center; min-height: 48px; }
 .primary {
@@ -211,8 +212,8 @@ nav a[aria-current] { text-decoration-thickness: 2px; color: var(--colors-accent
   .hero-photo::after {
     content: "";
     position: absolute;
-    inset: 44% 38% 0 0;
-    background: radial-gradient(ellipse farthest-side at 30% 70%, color-mix(in srgb, var(--hero-ink) 80%, transparent) 34%, transparent);
+    inset: 40% 38% 0 0;
+    background: radial-gradient(ellipse farthest-side at 30% 66%, color-mix(in srgb, var(--hero-ink) 80%, transparent) 40%, transparent);
   }
   .hero-credit { z-index: 1; }
   .hero-content {
@@ -224,6 +225,7 @@ nav a[aria-current] { text-decoration-thickness: 2px; color: var(--colors-accent
     padding: 0;
   }
   .hero-copy h1 { color: inherit; font-size: clamp(2.25rem, 3.4vw, 3.25rem); }
+  .hero .lede { font-size: 1.125rem; }
   .hero .notice, .hero .secondary { color: inherit; }
   .hero :focus-visible { outline-color: var(--hero-paper); }
   .hero .chart { padding: var(--space-2); background: var(--hero-paper); }
