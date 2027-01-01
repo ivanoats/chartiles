@@ -98,7 +98,8 @@ differs from the live map. So do both between two daily runs.
    If it is set, point it at `pipeline/cape-flattery-to-border.json`.
 2. Run **Chart updates** from the release branch with **change_coverage** and
    **dry_run** on and **bootstrap** off. Expect 197 cells and no missing features.
-   If it stops with "differs from catalog", a NOAA server sent an old copy. Run it again.
+   If NOAA's download cache sends an old copy of a chart, the build asks again past the cache, up to
+   three more times. If it still stops with "differs from catalog", run it again.
 3. Check that the variable `CHARTS_UPLOAD` is `true`, or the next run uploads
    nothing. Run it again with **dry_run** off.
 4. Open the [live manifest](https://chartiles-data.ivanstorck.workers.dev/charts/manifest.json)

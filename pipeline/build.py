@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import re
+import secrets
 import shutil
 import subprocess
 import tempfile
@@ -28,6 +29,12 @@ WITHHOLD_DEEPER_THAN = 50
 # Degrees, about 300 m north to south. Cells chart one boundary at several scales,
 # so their lines disagree by slivers. Anything wider than this is not a sliver.
 BOUNDARY_TOLERANCE = 0.0027
+# Tries per cell before a copy that does not match the catalog stops the build.
+DOWNLOAD_TRIES = 4
+
+
+class RevisionMismatch(ValueError):
+    """A downloaded cell is not the edition and update the catalog lists."""
 
 
 def config_file(path):
@@ -321,7 +328,7 @@ def verify_revision(source, cell, env):
     if (fields.get('DSNM') != cell['name'] + '.000'
             or int(fields.get('EDTN', '-1')) != int(cell['edtn'])
             or int(fields.get('UPDN', '-1')) != int(cell['updn'])):
-        raise ValueError(f"{cell['name']}: downloaded edition or applied update differs from catalog: {fields}")
+        raise RevisionMismatch(f"{cell['name']}: downloaded edition or applied update differs from catalog: {fields}")
 
 
 def extract_cells(stage, cells, config, snapshot):
@@ -332,8 +339,7 @@ def extract_cells(stage, cells, config, snapshot):
     for cell in cells:
         name = cell['name']
         print(f'Downloading and extracting {name}', flush=True)
-        source = fetch_cell(stage, cell, snapshot)
-        verify_revision(source, cell, env)
+        source = fetch_current(stage, cell, snapshot, env)
         listing = subprocess.check_output(['ogrinfo', '-ro', '-so', str(source)], env=env, text=True)
         counts[name] = {}
         for layer in config['layers']:
@@ -370,14 +376,39 @@ def exclude_waters(stage, grouped, administrative, config):
             footprint.write_text(json.dumps(collection))
 
 
-def fetch_cell(stage, cell, snapshot):
+def fetch_current(stage, cell, snapshot, env):
+    """Fetch a cell at the revision the catalog lists, or stop the build.
+
+    NOAA's download cache can serve an outdated copy for hours after an update.
+    It ignores query strings and no-cache requests, but keys on the path as
+    written, so a retry spells the same address another way."""
+    for attempt in range(1, DOWNLOAD_TRIES + 1):
+        source = fetch_cell(stage, cell, snapshot, respell=attempt > 1)
+        try:
+            verify_revision(source, cell, env)
+            return source
+        except RevisionMismatch as error:
+            if snapshot or attempt == DOWNLOAD_TRIES:
+                raise
+            print(f'{error}; trying again past the download cache', flush=True)
+            shutil.rmtree(stage / cell['name'])
+
+
+def respelled(filename):
+    """The same file name in a URL, with a random choice of characters percent-encoded."""
+    chosen = secrets.randbelow(2 ** len(filename) - 1) + 1
+    return ''.join(f'%{ord(c):02X}' if chosen >> i & 1 else c for i, c in enumerate(filename))
+
+
+def fetch_cell(stage, cell, snapshot, respell=False):
     name = cell['name']
     # Construct the known NOAA endpoint rather than trusting URLs in the catalog.
     archive = stage / f'{name}.zip'
     if snapshot:
         shutil.copyfile(snapshot / f'{name}.zip', archive)
     else:
-        download(f'https://www.charts.noaa.gov/ENCs/{name}.zip', archive)
+        filename = f'{name}.zip'
+        download(f'https://www.charts.noaa.gov/ENCs/{respelled(filename) if respell else filename}', archive)
     cell['sha256'] = digest(archive)
     dest = stage / name
     extract_zip(archive, dest)
