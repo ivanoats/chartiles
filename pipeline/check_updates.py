@@ -281,12 +281,13 @@ def against_installed(installed, config, xml):
     """The installed release's changed cells, the configured cells withdrawn, and
     whether the configured selection differs from the installed one."""
     if installed is None:
-        changed, withdrawn, selection_changed = [], [], False
+        changed, selection_changed = [], False
     else:
-        changed, withdrawn = compare_catalog(installed['sources'], xml)
+        changed = compare_catalog(installed['sources'], xml)[0]
         selection_changed = [s['name'] for s in installed['sources']] != list(config['cells'])
-    configured = compare_catalog([{'name': name} for name in config['cells']], xml)[1]
-    return changed, sorted(set(withdrawn) | set(configured)), selection_changed
+    # A coverage change may drop a cell because NOAA withdrew it, so only configured cells count.
+    withdrawn = compare_catalog([{'name': name} for name in config['cells']], xml)[1]
+    return changed, sorted(withdrawn), selection_changed
 
 
 def validate_revisions(cells, selected):
@@ -297,6 +298,14 @@ def validate_revisions(cells, selected):
         for key in REVISION_FIELDS:
             if not (cell.findtext(key) or '').strip():
                 raise IncompleteCatalog(f'{name}: missing {key}')
+
+
+def is_held(status, cells, config):
+    """Whether every configured cell is still at a revision that was rolled back from.
+    The held release may have covered more cells than the configured region."""
+    held = status.get('held_revisions') or {}
+    current = catalog_revisions(cells, config['cells'])
+    return bool(current) and all(held.get(name) == revision for name, revision in current.items())
 
 
 def previous_release(store):
@@ -356,7 +365,7 @@ def release(config_path, store=STORE, keep=KEEP, build=build_from, catalog=None,
         return finish('review: withdrawn cells')
     if installed and not moved and not changed and not selection_changed:
         return finish('unchanged')
-    if status.get('held_revisions') == catalog_revisions(cells, config['cells']):
+    if is_held(status, cells, config):
         return finish('held', detail='These are the sources of the release rolled back from')
 
     try:

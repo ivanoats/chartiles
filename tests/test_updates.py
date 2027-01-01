@@ -72,7 +72,7 @@ class Builds:
             raise ValueError('tippecanoe exited 1')
         records = {c.findtext('name'): c for c in ET.fromstring(xml).findall('cell')}
         sources = [{key: records[name].findtext(key) for key in ('name', 'cscale', 'edtn', 'updn', 'isdt')}
-                   for name in CELLS]
+                   for name in json.loads(Path(config_path).read_text())['cells']]
         stage = Path(tempfile.mkdtemp(dir=self.folder))
         body = b'PMTiles\x03' + (b'same' if self.same_bytes else json.dumps(sources).encode())
         (stage / ARCHIVE).write_bytes(body)
@@ -394,6 +394,30 @@ class ReleaseTests(unittest.TestCase):
         path.write_text(json.dumps(dict(current, schema_version=2, raster={'date': 'new'})))
         restored = rollback(self.store)
         self.assertEqual((restored['region'], restored['raster']), (history[1]['region'], {'date': 'new'}))
+
+    def configure(self, name, cells):
+        self.config.write_text(json.dumps({'name': name, 'bounds': BOUNDS, 'cells': list(cells)}))
+
+    def test_a_coverage_change_can_drop_a_withdrawn_cell(self):
+        self.run_release(catalog())
+        xml = catalog(status={CELLS[1]: 'Cancelled'})
+        self.assertEqual(self.run_release(xml), 'review: withdrawn cells')
+        self.configure('smaller', CELLS[:1])
+        self.assertEqual(self.run_release(xml), 'review: coverage mismatch')
+        self.assertEqual(release(self.config, self.store, build=self.builds, catalog=xml, now=NOW,
+                                 change_coverage=True), 'released')
+
+    def test_rollback_to_a_smaller_region_holds_the_cells_they_share(self):
+        self.configure('smaller', CELLS[:1])
+        self.run_release(catalog())
+        self.configure('larger', CELLS)
+        xml = catalog(updn={CELLS[0]: 1})
+        self.assertEqual(release(self.config, self.store, build=self.builds, catalog=xml, now=NOW,
+                                 change_coverage=True), 'released')
+        rollback(self.store)
+        self.configure('smaller', CELLS[:1])
+        self.assertEqual(self.run_release(xml), 'held')
+        self.assertEqual(self.run_release(catalog(updn={CELLS[0]: 2})), 'released')
 
     def test_incomplete_revisions_and_expected_failures_are_recorded(self):
         from http.client import IncompleteRead

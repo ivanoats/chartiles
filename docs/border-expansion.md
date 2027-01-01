@@ -130,4 +130,12 @@ To go back, follow the [rollback steps](managed-updates.md#rehearse-a-remote-rol
 with `pipeline/puget-sound-bands.json`. Set `CHART_CONFIG` to that file too,
 or the daily check stops on the region mismatch.
 
+This works only until the next chart release. Two releases are kept, so the
+first update after the border release replaces the 120-cell map as the rollback
+target. After that, run **Chart updates** with **change_coverage** on and
+`CHART_CONFIG` set to `pipeline/puget-sound-bands.json` to rebuild it.
+
+If the release branch is already merged, also revert the site's coverage text
+and redeploy it, so the site does not claim charts the map no longer has.
+
 Experimental chart inspection only. Not for navigation.
