@@ -1,0 +1,9 @@
+{
+  "name": "bc-gulf-islands-trial",
+  "label": "Southern Gulf Islands, BC (trial)",
+  "bounds": [-123.70, 48.58, -122.98, 48.98],
+  "minzoom": 8,
+  "maxzoom": 14,
+  "boundary_cell": "US3WA1EF",
+  "depth_levels": [0, 2, 5, 10, 20, 50, 100, 200]
+}
