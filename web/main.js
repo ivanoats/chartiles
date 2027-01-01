@@ -7,6 +7,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import './style.css';
 import {installCoverage} from './coverage.js';
 import {detailZoom, installImages} from './portrayal.js';
+import {trafficLaneLayers, installLaneImages} from './traffic-lanes.mjs';
 
 maplibregl.setWorkerUrl(workerUrl);
 const status = document.querySelector('#status');
@@ -36,6 +37,9 @@ async function start() {
   };
   for (const [id, color] of Object.entries(fills)) add(id, 'fill', {'fill-color': color, 'fill-opacity': 0.85}, 'Polygon');
   for (const [id, color] of Object.entries(lines)) add(id, 'line', {'line-color': color, 'line-width': id === 'COALNE' ? 2 : 1});
+  // Above depth areas and contours, below the coastline, soundings and aids.
+  const coastline = layers.findIndex(layer => layer.id === 'COALNE');
+  layers.splice(coastline < 0 ? layers.length : coastline, 0, ...trafficLaneLayers(manifest.counts));
   for (const [id, color] of Object.entries(points)) {
     if (!manifest.counts[id]) continue;
     layers.push({id, type: 'symbol', minzoom: detailZoom[id], source: 'enc', 'source-layer': id,
@@ -58,6 +62,7 @@ async function start() {
     minZoom: manifest.minzoom, maxZoom: 19, hash: true,
     style: {version: 8, sources, layers}});
   installImages(map);
+  installLaneImages(map);
   map.once('style.load', () => {
     installCoverage(map, manifest);
     installChartModes(map, manifest, raster, rasterState, setMode, () => {
@@ -138,7 +143,7 @@ async function start() {
     const label = document.createElement('label');
     const input = document.createElement('input'); input.type = 'checkbox'; input.dataset.layer = name; input.checked = count > 0; input.disabled = count === 0;
     input.addEventListener('change', () => {
-      for (const id of [name, `${name}-extent`]) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', input.checked ? 'visible' : 'none');
+      for (const id of [name, `${name}-extent`, `${name}-symbol`]) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', input.checked ? 'visible' : 'none');
     });
     label.append(input, ` ${name} (${count})${detailZoom[name] ? ' · z' + detailZoom[name] + '+' : ''}`); document.querySelector('#layers').append(label);
   }

@@ -279,12 +279,15 @@ def audit_candidate(stage, candidate):
 
 def against_installed(installed, config, xml):
     """The installed release's changed cells, the configured cells withdrawn, and
-    whether the configured selection differs from the installed one."""
+    whether the configured cells or layers differ from the installed ones."""
     if installed is None:
         changed, selection_changed = [], False
     else:
         changed = compare_catalog(installed['sources'], xml)[0]
         selection_changed = [s['name'] for s in installed['sources']] != list(config['cells'])
+        # The build counts every configured layer, empty ones included.
+        if 'counts' in installed and 'layers' in config:
+            selection_changed = selection_changed or set(installed['counts']) != set(config['layers'])
     # A coverage change may drop a cell because NOAA withdrew it, so only configured cells count.
     withdrawn = compare_catalog([{'name': name} for name in config['cells']], xml)[1]
     return changed, sorted(withdrawn), selection_changed

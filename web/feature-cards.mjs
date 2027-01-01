@@ -3,7 +3,15 @@ export {list} from './s57-attributes.mjs';
 const abbreviations = {'1': 'W', '3': 'R', '4': 'G', '6': 'Y'};
 const props = feature => feature.properties || feature;
 const layer = feature => feature.sourceLayer || props(feature).source_layer || props(feature).layer;
-const isArea = feature => ['DEPARE', 'DRGARE'].includes(layer(feature));
+const lanes = {
+  TSSLPT: ['Traffic lane', 'One-way lane in a traffic separation scheme'],
+  TSEZNE: ['Separation zone', 'Keeps opposing traffic lanes apart'],
+  TSSBND: ['Traffic lane boundary', 'Outer edge of a traffic separation scheme'],
+  PRCARE: ['Precautionary area', 'Ships should navigate with particular caution here'],
+  TWRTPT: ['Two-way route', 'Ships travel in both directions'],
+  RCTLPT: ['Recommended direction of traffic', 'A recommended direction, not a traffic lane'],
+};
+const isArea = feature => ['DEPARE', 'DRGARE', ...Object.keys(lanes)].includes(layer(feature));
 const present = value => value !== undefined && value !== null && value !== '';
 
 export function describeFeature(feature, candidates = []) {
@@ -59,6 +67,13 @@ export function describeFeature(feature, candidates = []) {
     const low = number(p.DRVAL1);
     summary = low === null ? 'Dredged depth not recorded' : `${low} m charted dredged depth`;
     note = 'Recorded chart data. Dredged channels shoal between surveys, so this is not current water depth.';
+  } else if (Object.hasOwn(lanes, kind)) {
+    title = p.OBJNAM || lanes[kind][0];
+    summary = lanes[kind][1];
+    const heading = number(p.ORIENT);
+    if (heading !== null) rows.push([kind === 'TWRTPT' ? 'Route direction' : 'Direction of traffic', `${heading}° true`]);
+    if (present(p.INFORM)) rows.push(['NOAA note', String(p.INFORM)]);
+    note = 'Charted routing information, not live traffic or the full rules that apply here.';
   } else {
     summary = 'ENC attributes available below.';
   }

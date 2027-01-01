@@ -118,6 +118,22 @@ class ReleaseTests(unittest.TestCase):
                                   sorted(self.store.iterdir())))
         self.assertEqual(self.status()['last_successful_check'], '2026-12-16T09:00:00+00:00')
 
+    def test_added_layers_release_without_a_noaa_change(self):
+        def build(config_path, xml):
+            stage, manifest = self.builds(config_path, xml)
+            layers = json.loads(Path(config_path).read_text())['layers']
+            return stage, {**manifest, 'counts': {layer: 0 for layer in layers}}
+        def configure(layers):
+            config = {'name': 'test', 'bounds': BOUNDS, 'cells': list(CELLS), 'layers': layers}
+            self.config.write_text(json.dumps(config))
+        configure(['DEPARE'])
+        self.assertEqual(self.run_release(catalog(), builds=build), 'released')
+        self.assertEqual(self.run_release(catalog(), builds=build), 'unchanged')
+        configure(['DEPARE', 'TSSLPT'])
+        self.assertEqual(self.run_release(catalog(), builds=build), 'released')
+        self.assertTrue(self.status()['last_attempt']['selection_changed'])
+        self.assertEqual(self.run_release(catalog(), builds=build), 'unchanged')
+
     def test_missed_runs_catch_up_in_one_build(self):
         self.run_release(catalog())
         # Two NOAA updates while no run happened: one build, from the newest.
