@@ -19,16 +19,17 @@ its geometry, never its identity.
 """
 from collections import defaultdict
 from hashlib import sha256
+from math import cos, radians
 
 from shapely import STRtree, force_2d, get_dimensions
 from shapely.geometry import box, mapping, shape
 from shapely.ops import unary_union
 
 
-# Square degrees, about 1 square centimetre. Three cells meeting at a corner can leave
-# a clipped area this small from rounding alone. It is finer than the deepest tile's
-# grid (9 mm), so tiling loses it and the archive check would stop the build.
-ROUNDING_AREA = 1e-14
+# Degrees of longitude in one step of the deepest tile's grid: zoom 16, 16 bits of
+# detail. About 6 mm here. Three cells meeting at a corner can leave a clipped area
+# smaller than this from rounding alone. Tiling loses it, which stops the build.
+GRID_STEP = 360 / 2 ** 32
 
 
 def band_of(name):
@@ -145,9 +146,12 @@ def clip(feature, mask):
 
 
 def is_rounding(kept):
-    """Whether clipping reduced an area to a remnant no tile can hold."""
+    """Whether clipping reduced an area to less than one grid step each way."""
     geometry = shape(kept['geometry'])
-    return get_dimensions(geometry) == 2 and geometry.area < ROUNDING_AREA
+    if get_dimensions(geometry) != 2:
+        return False
+    west, south, east, north = geometry.bounds
+    return east - west < GRID_STEP and north - south < GRID_STEP * cos(radians(north))
 
 
 def apply(feature, spans, individual_masks=None):
@@ -161,7 +165,7 @@ def apply(feature, spans, individual_masks=None):
             kept = clip(kept, footprint)
             if kept is None:
                 break
-        if kept is None or is_rounding(kept):
+        if kept is None or (kept is not feature and is_rounding(kept)):
             continue
         kept = dict(kept)
         kept['tippecanoe'] = {**feature.get('tippecanoe', {}), 'minzoom': low, 'maxzoom': high}

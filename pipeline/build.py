@@ -136,24 +136,35 @@ def apply_policy(grouped, cells, config):
 def foreign_waters(administrative, cell, nations):
     """A cell's administration areas belonging to `nations`, as M_COVR no-coverage
     (CATCOV 2), so the coverage policy and both audits stop at the boundary NOAA charts."""
-    return [{'type': 'Feature', 'geometry': area['geometry'],
+    from shapely.geometry import mapping
+    areas = [area for area in administrative if area['properties'].get('NATION') in nations]
+    # The geometry check_boundary tested, so a repair cannot make the two differ.
+    return [{'type': 'Feature', 'geometry': mapping(polygon),
              'properties': {**normalize(area, cell, 'ADMARE')['properties'],
                             'source_layer': 'M_COVR', 'CATCOV': 2}}
-            for area in administrative if area['properties'].get('NATION') in nations]
+            for area, polygon in zip(areas, polygons(areas)) if not polygon.is_empty]
 
 
 def polygons(features):
-    from shapely import force_2d, make_valid
+    """Each feature's area, repaired, without any points or lines a repair leaves."""
+    from shapely import force_2d, get_dimensions, get_parts, make_valid, union_all
     from shapely.geometry import shape
-    return [make_valid(force_2d(shape(f['geometry']))) for f in features]
+    repaired = [make_valid(force_2d(shape(f['geometry']))) for f in features]
+    return [union_all([part for part in get_parts(g) if get_dimensions(part) == 2])
+            if g.geom_type == 'GeometryCollection' else g for g in repaired]
+
+
+def is_sliver(geometry):
+    return geometry.buffer(-BOUNDARY_TOLERANCE / 2).is_empty
 
 
 def claim_unlabelled(administrative, nations):
     """Give an area that names no nation the nation its neighbors chart there.
 
     NOAA leaves NATION off some areas, including Canadian waters in US4WA1IE and
-    US4WA1JE. One lying mostly inside an excluded nation's waters as another cell
-    labels them belongs to that nation too. Returns what was claimed, by cell."""
+    US4WA1JE. One lying inside an excluded nation's waters as another cell labels
+    them, give or take a sliver, belongs to that nation too. An area only partly
+    inside is left for check_boundary to stop. Returns what was claimed, by cell."""
     from shapely import union_all
     claimed = {}
     for nation in nations:
@@ -162,22 +173,24 @@ def claim_unlabelled(administrative, nations):
         for name, areas in administrative.items():
             blank = [f for f in areas if not f['properties'].get('NATION')]
             for area, polygon in zip(blank, polygons(blank)):
-                if polygon.area and polygon.intersection(labelled).area > polygon.area / 2:
+                mostly = polygon.intersection(labelled).area > polygon.area / 2
+                if mostly and is_sliver(polygon.difference(labelled)):
                     area['properties']['NATION'] = nation
                     claimed.setdefault(name, []).append(area['properties'].get('LNAM'))
     return claimed
 
 
-def check_boundary(administrative, footprints, nations):
+def check_boundary(administrative, footprints, nations, bounds):
     """Stop if a cell still covers water that another cell gives to an excluded nation."""
-    from shapely import union_all
+    from shapely import box, union_all
     foreign = {name: union_all(polygons(f for f in areas if f['properties'].get('NATION') in nations))
                for name, areas in administrative.items()}
-    everywhere = union_all(list(foreign.values()))
+    everywhere = union_all(list(foreign.values())).intersection(box(*bounds))
     for name, footprint in footprints.items():
         covered = union_all(polygons(f for f in footprint if f['properties'].get('CATCOV') == 1))
-        left = covered.intersection(everywhere).difference(foreign[name])
-        if not left.buffer(-BOUNDARY_TOLERANCE / 2).is_empty:
+        excluded = union_all(polygons(f for f in footprint if f['properties'].get('CATCOV') == 2))
+        left = covered.intersection(everywhere).difference(excluded).difference(foreign[name])
+        if not is_sliver(left):
             raise ValueError(f'{name}: covers excluded waters it does not label, near {left.bounds}; review')
 
 
@@ -344,7 +357,7 @@ def exclude_waters(stage, grouped, administrative, config):
     footprints = {name: [] for name in administrative}
     for feature in grouped['M_COVR']:
         footprints[feature['properties']['source_cell']].append(feature)
-    check_boundary(administrative, footprints, nations)
+    check_boundary(administrative, footprints, nations, config['bounds'])
     for name, areas in administrative.items():
         foreign = foreign_waters(areas, name, nations)
         grouped['M_COVR'].extend(foreign)

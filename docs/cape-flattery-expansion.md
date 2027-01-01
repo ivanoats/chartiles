@@ -30,8 +30,8 @@ The border build cuts Canadian waters where a cell labels them with `NATION`
 CA. Along the strait, US4WA1JE (134 km²) and US4WA1IE (12 km²) chart Canadian
 waters as an area with no nation at all. The old rule would have drawn them.
 
-- The build now gives an unlabelled area to an excluded nation when most of it
-  lies in waters another cell labels as that nation's.
+- The build now gives an unlabelled area to an excluded nation when it lies in
+  waters another cell labels as that nation's, give or take a sliver.
 - It stops if a cell still covers a band more than about 300 m wide that another
   cell gives to an excluded nation. Narrower slivers are allowed, because charts
   at different scales draw the line slightly differently.
@@ -62,7 +62,7 @@ Built from NOAA's catalog of January 1, 2027 with GDAL 3.8.4 and tippecanoe 2.79
 
 The first build stopped because a depth area at the corner of three cells was
 clipped to a few square millimetres, which no tile can hold. The coverage
-policy now drops clipped areas under about 1 cm².
+policy now drops clipped areas smaller than one step of the tile grid, about 6 mm.
 
 ## Seams
 
@@ -99,8 +99,11 @@ differs from the live map. So do both between two daily runs.
 2. Run **Chart updates** from the release branch with **change_coverage** and
    **dry_run** on and **bootstrap** off. Expect 197 cells and no missing features.
    If it stops with "differs from catalog", a NOAA server sent an old copy. Run it again.
-3. Run it again with **dry_run** off.
-4. Open the live map at Neah Bay, then merge the release branch.
+3. Check that the variable `CHARTS_UPLOAD` is `true`, or the next run uploads
+   nothing. Run it again with **dry_run** off.
+4. Open the [live manifest](https://chartiles-data.ivanstorck.workers.dev/charts/manifest.json)
+   and check that `region` is `cape-flattery-to-border`. Chart view shows Neah
+   Bay either way, so use **Inspect features** to look at the map. Then merge the release branch.
 
 On January 1, 2027 we rehearsed the release step against the live records
 without uploading, using the finished build. It refused the new region without

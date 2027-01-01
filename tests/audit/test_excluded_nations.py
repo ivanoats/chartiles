@@ -41,9 +41,27 @@ class ExcludedNationTests(unittest.TestCase):
 
         def footprints(north):
             return {'coastal': [], 'approach': [feature('M_COVR', box(0, 0, 4, north), 'covr', CATCOV=1)]}
-        check_boundary(areas, footprints(2.001), ['CA'])
+        check_boundary(areas, footprints(2.001), ['CA'], [0, 0, 4, 4])
+        wide = footprints(2.01)
         with self.assertRaisesRegex(ValueError, 'approach: covers excluded waters'):
-            check_boundary(areas, footprints(2.01), ['CA'])
+            check_boundary(areas, wide, ['CA'], [0, 0, 4, 4])
+        check_boundary(areas, wide, ['CA'], [0, 0, 4, 2])  # Outside the build.
+        wide['approach'].append(feature('M_COVR', box(0, 2, 4, 3), 'hole', CATCOV=2))
+        check_boundary(areas, wide, ['CA'], [0, 0, 4, 4])  # Already no coverage.
+
+    def test_an_unlabelled_area_on_both_sides_is_not_claimed(self):
+        areas = {'coastal': [area('CA', box(0, 2, 4, 4))], 'approach': [area(None, box(0, 1, 4, 3.5))]}
+        self.assertEqual(claim_unlabelled(areas, ['CA']), {})
+        footprints = {'coastal': [], 'approach': [feature('M_COVR', box(0, 1, 4, 3.5), 'covr', CATCOV=1)]}
+        with self.assertRaisesRegex(ValueError, 'approach: covers excluded waters'):
+            check_boundary(areas, footprints, ['CA'], [0, 0, 4, 4])
+
+    def test_the_cut_uses_the_repaired_boundary(self):
+        bowtie = {'type': 'Polygon', 'coordinates': [[[0, 0], [2, 2], [2, 0], [0, 2], [0, 0]]]}
+        hole, = foreign_waters([{'type': 'Feature', 'geometry': bowtie, 'properties': {'LNAM': 'A1', 'NATION': 'CA'}}],
+                               CELL['name'], ['CA'])
+        self.assertTrue(shape(hole['geometry']).is_valid)
+        self.assertEqual(shape(hole['geometry']).area, 2)
 
     def test_the_archive_stops_at_the_boundary(self):
         holes = foreign_waters([area('CA', box(2, 0, 4, 4))], CELL['name'], ['CA'])
