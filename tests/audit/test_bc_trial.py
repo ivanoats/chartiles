@@ -58,8 +58,8 @@ class MarkTests(unittest.TestCase):
             return {'geometry': mapping(geometry), 'properties': {'type': kind, 'osm_id': 1}}
         area = {'seamark': {'extent': 4096, 'features': [item(box(10, 10, 30, 30), 'wreck')]}}
         point = {'seamark': {'extent': 4096, 'features': [item(Point(12, 12), 'wreck'), item(LineString([(0, 0), (1, 1)]), 'pontoon')]}}
-        tiles = iter([(0, 0, area), (0, 0, point)])
-        with tempfile.TemporaryDirectory() as folder, mock.patch.object(build_bc, 'fetch_tile', lambda *a: next(tiles)), \
+        tiles = [(0, 0, area), (0, 0, point)]
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(build_bc, 'fetch_tile', side_effect=tiles), \
                 mock.patch.object(build_bc, 'lonlat_tile', side_effect=[(0, 0), (1, 0)]):
             _, marks, docks = build_bc.read_seamap([0, 0, 1, 1], Path(folder))
         self.assertEqual(len(marks), 1)

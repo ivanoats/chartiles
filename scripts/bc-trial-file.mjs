@@ -6,7 +6,7 @@ import {rolldown} from 'rolldown';
 
 const root = path.resolve(import.meta.dirname, '..');
 const data = path.join(root, 'web/public/charts/bc-trial');
-const output = path.resolve(process.argv[2] || path.join(root, 'build/bc-trial.html'));
+const output = path.join(root, 'build/bc-trial.html');
 const manifest = JSON.parse(await fs.readFile(path.join(data, 'manifest.json'), 'utf8'));
 
 const page = await build({root: path.join(root, 'web'), logLevel: 'error', configFile: false, publicDir: false,

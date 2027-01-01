@@ -17,7 +17,6 @@ import shutil
 import subprocess
 import tempfile
 import time
-import urllib.error
 import urllib.request
 
 from shapely import make_valid, set_precision
@@ -31,6 +30,7 @@ except ImportError:
 
 SEAMAP = 'https://tiles.openwaters.io/seamap'
 SEAMAP_ZOOM = 14
+LONLAT = 'EPSG:4326'
 TARGET = ROOT / 'web/public/charts/bc-trial'
 DEPTH_CREDIT = ('Contains information licensed under the Open Government Licence – Canada: '
                 'Geological Survey of Canada, Open File 8963')
@@ -89,28 +89,35 @@ def band(high, levels):
     return shallow, deeper[0] if deeper else None
 
 
+def download_tile(url, path, attempts=4):
+    """Save a tile, retrying dropped connections. A 404 is an empty tile."""
+    for attempt in range(1, attempts + 1):
+        try:
+            return download(url, path)
+        except OSError as error:  # HTTPError included
+            if getattr(error, 'code', None) == 404:
+                return path.write_bytes(b'')
+            if attempt == attempts:
+                raise
+        time.sleep(2 * attempt - 1)
+
+
 def fetch_tile(x, y, folder):
     path = folder / f'{x}-{y}.pbf'
     if not path.exists():
-        for attempt in range(4):
-            try:
-                download(f'{SEAMAP}/{SEAMAP_ZOOM}/{x}/{y}.pbf', path)
-                break
-            except urllib.error.HTTPError as error:
-                if error.code == 404:
-                    path.write_bytes(b'')
-                    break
-                if attempt == 3:
-                    raise
-            except OSError:
-                if attempt == 3:
-                    raise
-            time.sleep(2 * attempt + 1)
+        download_tile(f'{SEAMAP}/{SEAMAP_ZOOM}/{x}/{y}.pbf', path)
     data = path.read_bytes()
     if data[:2] == b'\x1f\x8b':
         data = gzip.decompress(data)
     import mapbox_vector_tile  # Only the build needs it; the tests do not.
     return x, y, mapbox_vector_tile.decode(data, default_options={'y_coord_down': True}) if data else {}
+
+
+def seamap_features(tiles, layer):
+    for x, y, layers in tiles:
+        content = layers.get(layer, {'features': []})
+        for item in content['features']:
+            yield to_lonlat(item, x, y, content['extent']), item['properties']
 
 
 def read_seamap(bounds, folder):
@@ -121,25 +128,18 @@ def read_seamap(bounds, folder):
     wanted = [(x, y, folder) for x in range(x0, x1 + 1) for y in range(y0, y1 + 1)]
     with concurrent.futures.ThreadPoolExecutor(6) as pool:
         tiles = list(pool.map(lambda item: fetch_tile(*item), wanted))
-    land, marks, docks = [], {}, collections.defaultdict(list)
-    for x, y, layers in tiles:
-        for feature in layers.get('land', {}).get('features', []):
-            land.append(make_valid(to_lonlat(feature, x, y, layers['land']['extent'])))
-        for feature in layers.get('seamark', {}).get('features', []):
-            props = feature['properties']
-            kind = mark_kind(props)
-            geometry = to_lonlat(feature, x, y, layers['seamark']['extent'])
-            if kind:
-                # Rocks and wrecks drawn as areas also get a point; the area is the fallback.
-                point = geometry.geom_type == 'Point'
-                known = marks.get(props['osm_id'])
-                if known is None or (point and not known[2]):
-                    marks[props['osm_id']] = (geometry if point else geometry.representative_point(),
-                                              mark_properties(props, kind), point)
-            elif props.get('type') in DOCKS and geometry.geom_type != 'Point':
-                docks[props['osm_id']].append(make_valid(geometry))
-    return (unary_union(land), [(g, p) for g, p, _ in marks.values()],
-            [(unary_union(parts), {'kind': 'dock', 'osm_id': key}) for key, parts in docks.items()])
+    land = unary_union([make_valid(geometry) for geometry, _ in seamap_features(tiles, 'land')])
+    points, areas, docks = {}, {}, collections.defaultdict(list)
+    for geometry, props in seamap_features(tiles, 'seamark'):
+        kind, key = mark_kind(props), props.get('osm_id')
+        if kind:
+            # Rocks and wrecks drawn as areas also get a point; the area is the fallback.
+            group = points if geometry.geom_type == 'Point' else areas
+            group.setdefault(key, (geometry.representative_point(), mark_properties(props, kind)))
+        elif props.get('type') in DOCKS and geometry.geom_type != 'Point':
+            docks[key].append(make_valid(geometry))
+    return (land, list({**areas, **points}.values()),
+            [(unary_union(pieces), {'kind': 'dock', 'osm_id': key}) for key, pieces in docks.items()])
 
 
 def without_lakes(land):
@@ -164,7 +164,7 @@ def canadian_side(stage, config):
     extract_zip(archive, stage / cell)
     source, = (stage / cell).rglob(f'{cell}.000')
     output = stage / 'admare.geojson'
-    subprocess.run(['ogr2ogr', '-f', 'GeoJSON', output, source, 'ADMARE', '-t_srs', 'EPSG:4326'], check=True)
+    subprocess.run(['ogr2ogr', '-f', 'GeoJSON', output, source, 'ADMARE', '-t_srs', LONLAT], check=True)
     areas = json.loads(output.read_text())['features']
     american = [make_valid(shape(a['geometry'])) for a in areas if a['properties'].get('NATION') == 'US']
     if not american:
@@ -178,7 +178,7 @@ def read_depths(stage, dem, config, side):
     # The Albers grid is tilted against lon/lat, so read past the box and let `side` trim it.
     west, south, east, north = box(*config['bounds']).buffer(0.03).bounds
     subprocess.run(['gdalwarp', '-q', '-t_srs', 'EPSG:3005', '-tr', '10', '10', '-tap', '-r', 'near',
-                    '-te', str(west), str(south), str(east), str(north), '-te_srs', 'EPSG:4326',
+                    '-te', str(west), str(south), str(east), str(north), '-te_srs', LONLAT,
                     '-ot', 'Float32', '-dstnodata', '-99999', '-co', 'COMPRESS=DEFLATE', dem, grid], check=True)
     levels = config['depth_levels']
     cuts = [str(-level) for level in reversed(levels)]
@@ -186,7 +186,7 @@ def read_depths(stage, dem, config, side):
     for output, flags in ((bands, ['-p', '-amin', 'low', '-amax', 'high']), (lines, ['-a', 'elevation'])):
         raw = output.with_suffix('.gpkg')
         subprocess.run(['gdal_contour', '-q', *flags, '-fl', *cuts, '-f', 'GPKG', grid, raw], check=True)
-        subprocess.run(['ogr2ogr', '-f', 'GeoJSONSeq', '-t_srs', 'EPSG:4326', output, raw], check=True)
+        subprocess.run(['ogr2ogr', '-f', 'GeoJSONSeq', '-t_srs', LONLAT, output, raw], check=True)
     areas = []
     for props, geometry in clipped(bands, side, 'Polygon'):
         shallow, deep = band(props['high'], levels)
