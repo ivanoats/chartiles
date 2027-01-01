@@ -30,7 +30,7 @@ disagrees with this file, this file wins.
 | Slice 3 — Verified managed updates | Merged, bootstrap dry run passed, uploads off | `pipeline/check_updates.py`, [managed updates](managed-updates.md) |
 | Slice 4 — Multi-scale coverage policy | Released 2026-12-15, manual seam review remains | [PR #17](https://github.com/ivanoats/chartiles/pull/17), [PR #19](https://github.com/ivanoats/chartiles/pull/19), [coverage policy](coverage-policy.md) |
 | Northern expansion | Released 2027-01-01, 182 cells to the Canadian border | [Border expansion](border-expansion.md) |
-| Western expansion | Built to Cape Flattery, 197 cells, ready to publish | [Cape Flattery expansion](cape-flattery-expansion.md) |
+| Western expansion | Released 2027-01-01, 197 cells to Cape Flattery | [Cape Flattery expansion](cape-flattery-expansion.md) |
 
 Update this table in the same pull request that changes a slice's state.
 
