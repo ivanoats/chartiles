@@ -75,6 +75,15 @@ class CoveragePolicyTests(unittest.TestCase):
         self.assertAlmostEqual(shape(copies[0]['geometry']).area, 4.0)
         self.assertAlmostEqual(shape(copies[-1]['geometry']).area, 4.0 - 1.5)
 
+    def test_a_remnant_too_small_for_any_tile_is_dropped(self):
+        def area(width, height=5e-8):
+            return {'type': 'Feature', 'geometry': mapping(box(0, 0, width, height)), 'properties': {}}
+        corner = [(8, 9, box(0, 0, 1, 1))]
+        self.assertEqual(apply(area(1 + 5e-8), corner), [])
+        self.assertEqual(len(apply(area(1 + 9e-8), corner)), 1)
+        # A source area nothing clipped stays, whatever its size.
+        self.assertEqual(len(apply(area(5e-8), [(8, 9, None)])), 1)
+
     def test_explicit_exclusion_is_not_coverage(self):
         coverage = coverages([covr('US5FINE', [0, 0, 1, 1]), covr('US5FINE', [0, 0, 0.5, 1], 2)])
         self.assertAlmostEqual(coverage['US5FINE'].area, 0.5)

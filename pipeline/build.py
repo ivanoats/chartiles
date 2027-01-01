@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import re
+import secrets
 import shutil
 import subprocess
 import tempfile
@@ -25,6 +26,15 @@ ARCHIVE = 'chart.pmtiles'
 MANIFEST = 'manifest.json'
 # Metres. Only a deeper sounding from an excluded nation goes without review.
 WITHHOLD_DEEPER_THAN = 50
+# Degrees, about 300 m north to south. Cells chart one boundary at several scales,
+# so their lines disagree by slivers. Anything wider than this is not a sliver.
+BOUNDARY_TOLERANCE = 0.0027
+# Tries per cell before a copy that does not match the catalog stops the build.
+DOWNLOAD_TRIES = 4
+
+
+class RevisionMismatch(ValueError):
+    """A downloaded cell is not the edition and update the catalog lists."""
 
 
 def config_file(path):
@@ -133,10 +143,62 @@ def apply_policy(grouped, cells, config):
 def foreign_waters(administrative, cell, nations):
     """A cell's administration areas belonging to `nations`, as M_COVR no-coverage
     (CATCOV 2), so the coverage policy and both audits stop at the boundary NOAA charts."""
-    return [{'type': 'Feature', 'geometry': area['geometry'],
+    from shapely.geometry import mapping
+    areas = [area for area in administrative if area['properties'].get('NATION') in nations]
+    # The geometry check_boundary tested, so a repair cannot make the two differ.
+    return [{'type': 'Feature', 'geometry': mapping(polygon),
              'properties': {**normalize(area, cell, 'ADMARE')['properties'],
                             'source_layer': 'M_COVR', 'CATCOV': 2}}
-            for area in administrative if area['properties'].get('NATION') in nations]
+            for area, polygon in zip(areas, polygons(areas)) if not polygon.is_empty]
+
+
+def polygons(features):
+    """Each feature's area, repaired, without any points or lines a repair leaves."""
+    from shapely import force_2d, get_dimensions, get_parts, make_valid, union_all
+    from shapely.geometry import shape
+    repaired = [make_valid(force_2d(shape(f['geometry']))) for f in features]
+    return [union_all([part for part in get_parts(g) if get_dimensions(part) == 2])
+            if g.geom_type == 'GeometryCollection' else g for g in repaired]
+
+
+def is_sliver(geometry):
+    return geometry.buffer(-BOUNDARY_TOLERANCE / 2).is_empty
+
+
+def claim_unlabelled(administrative, nations):
+    """Give an area that names no nation the nation its neighbors chart there.
+
+    NOAA leaves NATION off some areas, including Canadian waters in US4WA1IE and
+    US4WA1JE. One lying inside an excluded nation's waters as another cell labels
+    them, give or take a sliver, belongs to that nation too. An area only partly
+    inside is left for check_boundary to stop. Returns what was claimed, by cell."""
+    from shapely import union_all
+    claimed = {}
+    for nation in nations:
+        labelled = union_all(polygons(f for areas in administrative.values() for f in areas
+                                      if f['properties'].get('NATION') == nation))
+        for name, areas in administrative.items():
+            blank = [f for f in areas if not f['properties'].get('NATION')]
+            for area, polygon in zip(blank, polygons(blank)):
+                mostly = polygon.intersection(labelled).area > polygon.area / 2
+                if mostly and is_sliver(polygon.difference(labelled)):
+                    area['properties']['NATION'] = nation
+                    claimed.setdefault(name, []).append(area['properties'].get('LNAM'))
+    return claimed
+
+
+def check_boundary(administrative, footprints, nations, bounds):
+    """Stop if a cell still covers water that another cell gives to an excluded nation."""
+    from shapely import box, union_all
+    foreign = {name: union_all(polygons(f for f in areas if f['properties'].get('NATION') in nations))
+               for name, areas in administrative.items()}
+    everywhere = union_all(list(foreign.values())).intersection(box(*bounds))
+    for name, footprint in footprints.items():
+        covered = union_all(polygons(f for f in footprint if f['properties'].get('CATCOV') == 1))
+        excluded = union_all(polygons(f for f in footprint if f['properties'].get('CATCOV') == 2))
+        left = covered.intersection(everywhere).difference(excluded).difference(foreign[name])
+        if not is_sliver(left):
+            raise ValueError(f'{name}: covers excluded waters it does not label, near {left.bounds}; review')
 
 
 def withhold_sources(grouped, nations):
@@ -266,19 +328,18 @@ def verify_revision(source, cell, env):
     if (fields.get('DSNM') != cell['name'] + '.000'
             or int(fields.get('EDTN', '-1')) != int(cell['edtn'])
             or int(fields.get('UPDN', '-1')) != int(cell['updn'])):
-        raise ValueError(f"{cell['name']}: downloaded edition or applied update differs from catalog: {fields}")
+        raise RevisionMismatch(f"{cell['name']}: downloaded edition or applied update differs from catalog: {fields}")
 
 
 def extract_cells(stage, cells, config, snapshot):
     """Fetch each cell, record its archive digest, and read its layers as GeoJSON."""
     env = dict(os.environ, OGR_S57_OPTIONS='UPDATES=APPLY,SPLIT_MULTIPOINT=ON,ADD_SOUNDG_DEPTH=ON')
     grouped = {layer: [] for layer in config['layers']}
-    counts = {}
+    counts, administrative = {}, {}
     for cell in cells:
         name = cell['name']
         print(f'Downloading and extracting {name}', flush=True)
-        source = fetch_cell(stage, cell, snapshot)
-        verify_revision(source, cell, env)
+        source = fetch_current(stage, cell, snapshot, env)
         listing = subprocess.check_output(['ogrinfo', '-ro', '-so', str(source)], env=env, text=True)
         counts[name] = {}
         for layer in config['layers']:
@@ -286,27 +347,68 @@ def extract_cells(stage, cells, config, snapshot):
             grouped[layer].extend(normalize(f, name, layer) for f in features)
             counts[name][layer] = len(features)
         if config.get('exclude_nations'):
-            administrative = read_layer(stage, name, source, 'ADMARE', listing, config, env)
-            foreign = foreign_waters(administrative, name, config['exclude_nations'])
-            grouped['M_COVR'].extend(foreign)
-            # The depth audit reads each cell's own footprint file. Without one,
-            # the coverage policy stops the build and names the cell.
-            footprint = stage / f'{name}-M_COVR.json'
-            if footprint.exists():
-                collection = json.loads(footprint.read_text())
-                collection['features'].extend(foreign)
-                footprint.write_text(json.dumps(collection))
+            administrative[name] = read_layer(stage, name, source, 'ADMARE', listing, config, env)
+    exclude_waters(stage, grouped, administrative, config)
     return grouped, counts
 
 
-def fetch_cell(stage, cell, snapshot):
+def exclude_waters(stage, grouped, administrative, config):
+    """Turn excluded nations' waters into no coverage once every cell's labels are known."""
+    nations = config.get('exclude_nations')
+    if not nations:
+        return
+    claimed = claim_unlabelled(administrative, nations)
+    if claimed:
+        print(f'Unlabelled areas treated as {"/".join(nations)}: {claimed}', flush=True)
+    footprints = {name: [] for name in administrative}
+    for feature in grouped['M_COVR']:
+        footprints[feature['properties']['source_cell']].append(feature)
+    check_boundary(administrative, footprints, nations, config['bounds'])
+    for name, areas in administrative.items():
+        foreign = foreign_waters(areas, name, nations)
+        grouped['M_COVR'].extend(foreign)
+        # The depth audit reads each cell's own footprint file. Without one,
+        # the coverage policy stops the build and names the cell.
+        footprint = stage / f'{name}-M_COVR.json'
+        if footprint.exists():
+            collection = json.loads(footprint.read_text())
+            collection['features'].extend(foreign)
+            footprint.write_text(json.dumps(collection))
+
+
+def fetch_current(stage, cell, snapshot, env):
+    """Fetch a cell at the revision the catalog lists, or stop the build.
+
+    NOAA's download cache can serve an outdated copy for hours after an update.
+    It ignores query strings and no-cache requests, but keys on the path as
+    written, so a retry spells the same address another way."""
+    for attempt in range(1, DOWNLOAD_TRIES + 1):
+        source = fetch_cell(stage, cell, snapshot, respell=attempt > 1)
+        try:
+            verify_revision(source, cell, env)
+            return source
+        except RevisionMismatch as error:
+            if snapshot or attempt == DOWNLOAD_TRIES:
+                raise
+            print(f'{error}; trying again past the download cache', flush=True)
+            shutil.rmtree(stage / cell['name'])
+
+
+def respelled(filename):
+    """The same file name in a URL, with a random choice of characters percent-encoded."""
+    chosen = secrets.randbelow(2 ** len(filename) - 1) + 1
+    return ''.join(f'%{ord(c):02X}' if chosen >> i & 1 else c for i, c in enumerate(filename))
+
+
+def fetch_cell(stage, cell, snapshot, respell=False):
     name = cell['name']
     # Construct the known NOAA endpoint rather than trusting URLs in the catalog.
     archive = stage / f'{name}.zip'
     if snapshot:
         shutil.copyfile(snapshot / f'{name}.zip', archive)
     else:
-        download(f'https://www.charts.noaa.gov/ENCs/{name}.zip', archive)
+        filename = f'{name}.zip'
+        download(f'https://www.charts.noaa.gov/ENCs/{respelled(filename) if respell else filename}', archive)
     cell['sha256'] = digest(archive)
     dest = stage / name
     extract_zip(archive, dest)

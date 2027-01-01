@@ -19,10 +19,17 @@ its geometry, never its identity.
 """
 from collections import defaultdict
 from hashlib import sha256
+from math import cos, radians
 
 from shapely import STRtree, force_2d, get_dimensions
 from shapely.geometry import box, mapping, shape
 from shapely.ops import unary_union
+
+
+# Degrees of longitude in one step of the deepest tile's grid: zoom 16, 16 bits of
+# detail. About 6 mm here. Three cells meeting at a corner can leave a clipped area
+# smaller than this from rounding alone. Tiling loses it, which stops the build.
+GRID_STEP = 360 / 2 ** 32
 
 
 def band_of(name):
@@ -138,6 +145,15 @@ def clip(feature, mask):
     return {**feature, 'geometry': mapping(left)}
 
 
+def is_rounding(kept):
+    """Whether clipping reduced an area to less than one grid step each way."""
+    geometry = shape(kept['geometry'])
+    if get_dimensions(geometry) != 2:
+        return False
+    west, south, east, north = geometry.bounds
+    return east - west < GRID_STEP and north - south < GRID_STEP * cos(radians(north))
+
+
 def apply(feature, spans, individual_masks=None):
     """The feature once for each span that leaves any of it, each copy
     carrying the span's zooms for tippecanoe."""
@@ -149,7 +165,7 @@ def apply(feature, spans, individual_masks=None):
             kept = clip(kept, footprint)
             if kept is None:
                 break
-        if kept is None:
+        if kept is None or (kept is not feature and is_rounding(kept)):
             continue
         kept = dict(kept)
         kept['tippecanoe'] = {**feature.get('tippecanoe', {}), 'minzoom': low, 'maxzoom': high}

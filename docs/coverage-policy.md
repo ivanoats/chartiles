@@ -97,7 +97,8 @@ hazards the records represent.
   resolved.
 - `exclude_nations` cuts the map at the boundary NOAA charts for those nations
   and leaves out their deep soundings on our side. See the
-  [border expansion](border-expansion.md#where-the-map-stops).
+  [border expansion](border-expansion.md#where-the-map-stops) and the
+  [unlabelled waters](cape-flattery-expansion.md#canadian-waters-noaa-did-not-label) off Cape Flattery.
 - The policy needs `M_COVR` among the `layers`.
 - [`puget-sound-bands.json`](../pipeline/puget-sound-bands.json) is Puget
   Sound from coastal to harbor. It holds the 99 harbor cells of
