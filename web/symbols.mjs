@@ -24,7 +24,8 @@ const buoyShapes = {
 const unknownBuoy = 'M0,-3L-4.5,-11L0,-19L4.5,-11Z';
 const position = {d: 'M-2.5,0A2.5,2.5 0 1 0 2.5,0A2.5,2.5 0 1 0 -2.5,0Z', fill: ['#ffffff'], stroke: ink, width: 1.2};
 
-/** 4.57 -> ["4", "5"]. Cut toward the shallow side, whole metres from 31 m. */
+/** 4.57 -> ["4", "5"]. Cut toward the shallow side, whole metres from 31 m.
+ * Shallow means a higher drying height, so -4.57 shows 4.6, never 4.5. */
 export function depthFigures(value) {
   const depth = numericValue(value);
   if (depth === null) return null;
@@ -43,10 +44,13 @@ function buoy([shape, colour, pattern]) {
   return box(-11, -21, 11, 5, [{d: 'M-8.5,0H8.5', stroke: ink, width: 1.2}, body, position]);
 }
 
+// Daymarks: square for green, triangle for red, diamond for anything else.
+const daymarks = {'3': 'M-7,-7L0,-19L7,-7Z', '4': 'M-5.5,-7V-18H5.5V-7Z'};
+const otherDaymark = 'M0,-6L-6.5,-12.5L0,-19L6.5,-12.5Z';
+
 function beacon([, colour, pattern]) {
   const colours = list(colour).flatMap(code => code.split(','));
-  // Daymarks: square for green, triangle for red, diamond for anything else.
-  const d = colours[0] === '4' ? 'M-5.5,-7V-18H5.5V-7Z' : colours[0] === '3' ? 'M-7,-7L0,-19L7,-7Z' : 'M0,-6L-6.5,-12.5L0,-19L6.5,-12.5Z';
+  const d = daymarks[colours[0]] || otherDaymark;
   return box(-11, -21, 11, 5, [{d: 'M0,0V-7', stroke: ink, width: 1.6},
     {d, fill: paintFor(colours), stroke: ink, width: 1.2, vertical: list(pattern)[0] === '2', span: [-7, -19, 7, -7]}, position]);
 }
@@ -66,12 +70,16 @@ const beside = (value, left) => {
   return figures && {...figures, x: left, align: 'left', size: 10};
 };
 
+const cross = {d: 'M-4.5,0H4.5M0,-4.5V4.5', stroke: ink, width: 1.5};
+// Chart No. 1 K11 and K12. Any other water level gets the dangerous rock, K13.
+const rockShapes = {
+  '4': [{d: 'M-5,0H5M-2.5,-4.3L2.5,4.3M2.5,-4.3L-2.5,4.3', stroke: ink, width: 1.4}],
+  '5': [cross, {d: [[-3, -3], [3, -3], [-3, 3], [3, 3]].map(([x, y]) => `M${x - 0.9},${y}a0.9,0.9 0 1 0 1.8,0a0.9,0.9 0 1 0 -1.8,0Z`).join(''), fill: [ink]}],
+};
+
 function rock([, waterLevel, value]) {
-  const cross = {d: 'M-4.5,0H4.5M0,-4.5V4.5', stroke: ink, width: 1.5};
   const figures = beside(value, 9);
-  const shapes = waterLevel === '4' ? [{d: 'M-5,0H5M-2.5,-4.3L2.5,4.3M2.5,-4.3L-2.5,4.3', stroke: ink, width: 1.4}]
-    : waterLevel === '5' ? [cross, {d: [[-3, -3], [3, -3], [-3, 3], [3, 3]].map(([x, y]) => `M${x - 0.9},${y}a0.9,0.9 0 1 0 1.8,0a0.9,0.9 0 1 0 -1.8,0Z`).join(''), fill: [ink]}]
-      : [ring(7, 7, shoal), cross];
+  const shapes = rockShapes[waterLevel] || [ring(7, 7, shoal), cross];
   return figures ? box(-28, -9, 28, 9, shapes, figures) : box(-9, -9, 9, 9, shapes);
 }
 
@@ -89,7 +97,9 @@ function obstruction([category, waterLevel, value]) {
   const figures = depthFigures(value);
   if (category === '7' && !figures) return box(-8, -8, 8, 8, [{d: 'M-5,-2H5M-5,2H5M-1,-5L-3,5M3,-5L1,5', stroke: ink, width: 1.3}]);
   const above = ['1', '2', '7'].includes(waterLevel);
-  const tint = above ? '#ffffff' : waterLevel === '4' ? drying : shoal;
+  let tint = shoal;
+  if (above) tint = '#ffffff';
+  else if (waterLevel === '4') tint = drying;
   if (figures) return box(-13, -10, 13, 10, [ring(11, 8, tint)], {...figures, x: 0, align: 'center', size: 10});
   return box(-7, -7, 7, 7, [ring(4.5, 4.5, tint, above ? undefined : [0.1, 2.2]), {d: 'M-0.9,0a0.9,0.9 0 1 0 1.8,0a0.9,0.9 0 1 0 -1.8,0Z', fill: [ink]}]);
 }

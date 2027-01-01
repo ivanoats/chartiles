@@ -62,8 +62,8 @@ const hazard = (source, category) => [
 const line = (source, color, width, extra = {}) => ({id: source, type: 'line', minzoom: detailZoom[source] || 0, source: 'enc', 'source-layer': source,
   layout: {'line-join': 'round'}, paint: {'line-color': color, 'line-width': width, ...extra}});
 const fill = (source, color) => ({id: source, type: 'fill', source: 'enc', 'source-layer': source, filter: isArea, paint: {'fill-color': color}});
-const floating = source => [
-  marker(source, symbolId(source, 'BOYSHP', 'COLOUR', 'COLPAT'), {'icon-anchor': 'bottom', 'icon-offset': [0, 5]}),
+const mark = (source, shape = 'BOYSHP') => [
+  marker(source, symbolId(source, shape, 'COLOUR', 'COLPAT'), {'icon-anchor': 'bottom', 'icon-offset': [0, 5]}),
   label(`${source}-label`, source, 13, {'text-field': designation, 'text-anchor': 'left', 'text-offset': [0.95, -0.9]}),
 ];
 
@@ -100,9 +100,8 @@ export function chartLayers(counts, overlays = []) {
     label('LIGHTS-label', 'LIGHTS', 14, {'text-field': lightLabel, 'text-anchor': 'left', 'text-offset': [2.4, 1.1], 'text-size': 10}),
     // A flare must not hide the soundings or names beside it.
     marker('LIGHTS', symbolId('LIGHTS', 'COLOUR'), {'icon-ignore-placement': true}),
-    marker('BCNLAT', symbolId('BCNLAT', 'BCNSHP', 'COLOUR', 'COLPAT'), {'icon-anchor': 'bottom', 'icon-offset': [0, 5]}),
-    label('BCNLAT-label', 'BCNLAT', 13, {'text-field': designation, 'text-anchor': 'left', 'text-offset': [0.95, -0.9]}),
-    ...floating('BOYSPP'), ...floating('BOYSAW'), ...floating('BOYLAT'),
+    ...mark('BCNLAT', 'BCNSHP'),
+    ...mark('BOYSPP'), ...mark('BOYSAW'), ...mark('BOYLAT'),
   ];
   return layers.filter(layer => layer.source !== 'enc' || counts[layer['source-layer']]);
 }
@@ -122,7 +121,8 @@ const legend = [
   ['Aids to navigation', [
     ['aid:BOYLAT|2|4|', 'Can buoy'], ['aid:BOYLAT|1|3|', 'Nun buoy'], ['aid:BOYLAT|4|3|', 'Pillar buoy'],
     ['aid:BOYLAT|4|3,4,3|1', 'Preferred channel'], ['aid:BOYSPP|3|6|', 'Special purpose'], ['aid:BOYSPP|4||', 'Color not recorded'],
-    ['aid:BCNLAT|1|4|', 'Green daybeacon'], ['aid:BCNLAT|1|3|', 'Red daybeacon'], ['aid:LIGHTS|1', 'Light: red, green, or yellow for white and yellow']]],
+    ['aid:BCNLAT|1|4|', 'Green daybeacon'], ['aid:BCNLAT|1|3|', 'Red daybeacon'],
+    ['aid:LIGHTS|1', 'White or yellow light'], ['aid:LIGHTS|3', 'Red light'], ['aid:LIGHTS|4', 'Green light']]],
   ['Hazards', [
     ['aid:UWTROC||3|', 'Rock, always under water'], ['aid:UWTROC||4|', 'Rock, covers and uncovers'], ['aid:UWTROC||5|', 'Rock, awash'],
     ['aid:WRECKS|2|3|', 'Dangerous wreck'], ['aid:WRECKS|1|3|', 'Other wreck'], ['aid:WRECKS|5|2|', 'Wreck, partly visible'],

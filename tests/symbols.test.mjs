@@ -50,6 +50,8 @@ test('depth figures cut toward the shallow side', () => {
   assert.deepEqual(depthFigures('23.7'), {whole: '23', decimal: '7', dries: false});
   assert.deepEqual(depthFigures(45.9), {whole: '45', decimal: '', dries: false});
   assert.deepEqual(depthFigures(-0.91), {whole: '1', decimal: '', dries: true});
+  // A higher drying height is shallower water.
+  assert.deepEqual(depthFigures(-4.57), {whole: '4', decimal: '6', dries: true});
   for (const missing of [undefined, null, '', 'deep']) assert.equal(depthFigures(missing), null);
 });
 
