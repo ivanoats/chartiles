@@ -48,9 +48,8 @@ The two builds used catalogs fetched at different times on January 1, 2027.
 ## Publish
 
 The layers are in `pipeline/cape-flattery-to-border.json`, and in the border
-config for a rollback. The Cape Flattery release is live, and its pull request
-has to merge before this one. The next daily run at 11:17 UTC then builds and publishes
-the lanes by itself. Until now that run compared only cells and NOAA's
+config for a rollback. Once this is merged, the next daily run at 11:17 UTC
+builds and publishes the lanes by itself. Until now that run compared only cells and NOAA's
 revisions, so a new layer waited for the next NOAA change.
 
 Older releases keep working in the viewer. Without lane data it draws no lanes.
