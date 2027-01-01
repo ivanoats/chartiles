@@ -85,14 +85,9 @@ Port Angeles, Neah Bay, Cape Flattery and the boundary in mid-strait looked
 right on screen. That was a spot check by Claude, not a comparison with NOAA's
 own chart display.
 
-<<<<<<< HEAD
 Special-purpose beacons (`BCNSPP`) are in NOAA's charts here but not in the
 CharTiles layers, as in the rest of the map. Traffic lanes were left out of this
 build too, and [added afterward](shipping-lanes.md).
-=======
-Traffic lanes (`TSSLPT`, `TSEZNE`) and special-purpose beacons (`BCNSPP`) are
-in NOAA's charts here but not in the CharTiles layers, as in the rest of the map.
->>>>>>> origin/main
 
 ## How it was published
 
