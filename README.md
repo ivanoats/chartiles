@@ -9,8 +9,8 @@ inspectable web map tiles.**
 
 ## Status
 
-The public vector archive combines 120 NOAA chart cells from Olympia to
-Admiralty Inlet, including Hood Canal. The viewer
+The public vector archive combines 182 NOAA chart cells from Olympia to
+the Canadian border, including Hood Canal and the San Juan Islands. The viewer
 shows NOAA raster imagery or lets you inspect vector features such as lights,
 rocks, wrecks, and soundings. The project also provides an offline bundle
 builder and a runnable MapLibre example.

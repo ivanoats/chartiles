@@ -72,12 +72,13 @@ class Builds:
             raise ValueError('tippecanoe exited 1')
         records = {c.findtext('name'): c for c in ET.fromstring(xml).findall('cell')}
         sources = [{key: records[name].findtext(key) for key in ('name', 'cscale', 'edtn', 'updn', 'isdt')}
-                   for name in CELLS]
+                   for name in json.loads(Path(config_path).read_text())['cells']]
         stage = Path(tempfile.mkdtemp(dir=self.folder))
         body = b'PMTiles\x03' + (b'same' if self.same_bytes else json.dumps(sources).encode())
         (stage / ARCHIVE).write_bytes(body)
         sha = digest(stage / ARCHIVE)
-        return stage, {'region': 'test', 'label': 'Test', 'bounds': BOUNDS, 'built_at': f'build {len(self.calls)}',
+        config = json.loads(Path(config_path).read_text())
+        return stage, {'region': config['name'], 'label': 'Test', 'bounds': config['bounds'], 'built_at': f'build {len(self.calls)}',
                        'sources': sources, 'sha256': sha, 'bytes': len(body),
                        'pmtiles_url': f'./charts/{sha}.pmtiles', 'validation': {'features_checked': 3}}
 
@@ -382,6 +383,42 @@ class ReleaseTests(unittest.TestCase):
         path.write_text(json.dumps(dict(current, schema_version=2, raster={'date': 'new'})))
         self.assertEqual(rollback(self.store)['raster'], {'date': 'new'})
 
+    def test_rollback_across_regions_keeps_a_raster_imported_since(self):
+        self.run_release(catalog())
+        self.run_release(catalog(updn={CELLS[0]: 1}))
+        path = self.store / 'manifest.json'
+        history = json.loads((self.store / 'releases.json').read_text())
+        current = dict(json.loads(path.read_text()), region='larger')
+        history[0] = dict(history[0], region='larger')
+        (self.store / 'releases.json').write_text(json.dumps(history))
+        path.write_text(json.dumps(dict(current, schema_version=2, raster={'date': 'new'})))
+        restored = rollback(self.store)
+        self.assertEqual((restored['region'], restored['raster']), (history[1]['region'], {'date': 'new'}))
+
+    def configure(self, name, cells):
+        self.config.write_text(json.dumps({'name': name, 'bounds': BOUNDS, 'cells': list(cells)}))
+
+    def test_a_coverage_change_can_drop_a_withdrawn_cell(self):
+        self.run_release(catalog())
+        xml = catalog(status={CELLS[1]: 'Cancelled'})
+        self.assertEqual(self.run_release(xml), 'review: withdrawn cells')
+        self.configure('smaller', CELLS[:1])
+        self.assertEqual(self.run_release(xml), 'review: coverage mismatch')
+        self.assertEqual(release(self.config, self.store, build=self.builds, catalog=xml, now=NOW,
+                                 change_coverage=True), 'released')
+
+    def test_rollback_to_a_smaller_region_holds_the_cells_they_share(self):
+        self.configure('smaller', CELLS[:1])
+        self.run_release(catalog())
+        self.configure('larger', CELLS)
+        xml = catalog(updn={CELLS[0]: 1})
+        self.assertEqual(release(self.config, self.store, build=self.builds, catalog=xml, now=NOW,
+                                 change_coverage=True), 'released')
+        rollback(self.store)
+        self.configure('smaller', CELLS[:1])
+        self.assertEqual(self.run_release(xml), 'held')
+        self.assertEqual(self.run_release(catalog(updn={CELLS[0]: 2})), 'released')
+
     def test_incomplete_revisions_and_expected_failures_are_recorded(self):
         from http.client import IncompleteRead
         for tag in ('edtn', 'updn', 'isdt', 'cscale'):
@@ -450,13 +487,13 @@ class ScheduledTests(unittest.TestCase):
         self.enterContext(patch('pipeline.build.build_candidate',
                                 side_effect=lambda path, catalog: self.builds(path, catalog)))
 
-    def run_job(self, xml, bootstrap=False, undo=False):
+    def run_job(self, xml, bootstrap=False, undo=False, change_coverage=False):
         from pipeline.scheduled import prepare, publish
         runner = Path(tempfile.mkdtemp(dir=self.root))
         self.sent.clear()
         with patch('pipeline.check_updates.fetch_catalog', return_value=xml):
             result, _ = prepare('https://example.test/charts', self.config, runner / 'web/public/charts',
-                             bootstrap=bootstrap, undo=undo)
+                             bootstrap=bootstrap, undo=undo, change_coverage=change_coverage)
         if result in ('unchanged', 'released', 'held', 'rolled back'):
             publish(runner, bootstrap, upload=True)
         return result
@@ -496,6 +533,30 @@ class ScheduledTests(unittest.TestCase):
             self.assertEqual(self.run_job(catalog(), bootstrap=True), 'review: coverage mismatch')
         self.assertFalse(self.sent)
         self.assertEqual(len(self.builds.calls), 1)
+
+    def test_a_region_change_keeps_the_raster_and_can_be_rolled_back(self):
+        original = json.loads(self.remote['manifest.json'])
+        self.config.write_text(json.dumps({'name': 'larger', 'bounds': [-123, 47, -122, 49], 'cells': list(CELLS)}))
+        self.assertEqual(self.run_job(catalog(), bootstrap=True), 'review: coverage mismatch')
+        self.assertFalse(self.sent)
+        self.assertEqual(self.run_job(catalog(), bootstrap=True, change_coverage=True), 'released')
+        published = json.loads(self.remote['manifest.json'])
+        self.assertEqual((published['region'], published['bounds']), ('larger', [-123, 47, -122, 49]))
+        self.assertEqual(published['raster'], original['raster'])
+        self.assertNotIn(self.raster, self.sent)
+        self.assertEqual(self.sent[-1], 'manifest.json')
+        self.assertEqual(self.run_job(catalog()), 'unchanged')
+        self.assertEqual(self.run_job(None, undo=True), 'rolled back')
+        self.assertEqual(json.loads(self.remote['manifest.json']), original)
+        self.assertEqual(self.run_job(catalog()), 'review: coverage mismatch')
+
+    def test_rollback_refuses_a_coverage_change(self):
+        from pipeline.scheduled import main
+        args = ['scheduled', '--url', 'https://example.test/charts', '--config', 'x', '--rollback', '--change-coverage']
+        with patch('sys.argv', args), patch('sys.stderr') as stderr, self.assertRaises(SystemExit) as stop:
+            main()
+        self.assertEqual(stop.exception.code, 2)
+        self.assertIn('--change-coverage', ''.join(c.args[0] for c in stderr.write.call_args_list))
 
     def test_corrupt_raster_or_prior_archive_stops_first_update(self):
         for name in [self.raster, self.initial + '.pmtiles']:

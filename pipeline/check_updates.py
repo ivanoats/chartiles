@@ -281,12 +281,13 @@ def against_installed(installed, config, xml):
     """The installed release's changed cells, the configured cells withdrawn, and
     whether the configured selection differs from the installed one."""
     if installed is None:
-        changed, withdrawn, selection_changed = [], [], False
+        changed, selection_changed = [], False
     else:
-        changed, withdrawn = compare_catalog(installed['sources'], xml)
+        changed = compare_catalog(installed['sources'], xml)[0]
         selection_changed = [s['name'] for s in installed['sources']] != list(config['cells'])
-    configured = compare_catalog([{'name': name} for name in config['cells']], xml)[1]
-    return changed, sorted(set(withdrawn) | set(configured)), selection_changed
+    # A coverage change may drop a cell because NOAA withdrew it, so only configured cells count.
+    withdrawn = compare_catalog([{'name': name} for name in config['cells']], xml)[1]
+    return changed, sorted(withdrawn), selection_changed
 
 
 def validate_revisions(cells, selected):
@@ -299,9 +300,23 @@ def validate_revisions(cells, selected):
                 raise IncompleteCatalog(f'{name}: missing {key}')
 
 
+def is_held(status, cells, config):
+    """Whether every configured cell is still at a revision that was rolled back from.
+    The held release may have covered more cells than the configured region."""
+    held = status.get('held_revisions') or {}
+    current = catalog_revisions(cells, config['cells'])
+    return bool(current) and all(held.get(name) == revision for name, revision in current.items())
+
+
 def previous_release(store):
     history = load(store / RELEASES, [])
     return history[1] if len(history) > 1 else None
+
+
+def keep_raster(candidate, installed):
+    """Carry the raster chart over, including to a new region."""
+    if installed and installed.get('raster'):
+        candidate.update(schema_version=2, raster=installed['raster'])
 
 
 def matches_coverage(installed, config):
@@ -309,9 +324,12 @@ def matches_coverage(installed, config):
             and [s['name'] for s in installed['sources']] == list(config['cells']))
 
 
-def release(config_path, store=STORE, keep=KEEP, build=build_from, catalog=None, now=None):
+def release(config_path, store=STORE, keep=KEEP, build=build_from, catalog=None, now=None,
+            change_coverage=False):
     """One run: check the catalog and, when the selected sources changed, build,
-    validate and publish a release. Returns the outcome recorded in status.json."""
+    validate and publish a release. Returns the outcome recorded in status.json.
+
+    `change_coverage` lets a person replace the installed region with the configured one."""
     config = json.loads(Path(config_path).read_text())
     now = now or datetime.now(timezone.utc).isoformat(timespec='seconds')
     store.mkdir(parents=True, exist_ok=True)
@@ -326,7 +344,8 @@ def release(config_path, store=STORE, keep=KEEP, build=build_from, catalog=None,
         write(store / STATUS, status)
         return outcome
 
-    if installed and not matches_coverage(installed, config):
+    moved = bool(installed) and not matches_coverage(installed, config)
+    if moved and not change_coverage:
         return finish('review: coverage mismatch', detail='Check the region, bounds and selected cells')
 
     if installed:
@@ -344,14 +363,15 @@ def release(config_path, store=STORE, keep=KEEP, build=build_from, catalog=None,
     attempt.update(changed_cells=changed, withdrawn=withdrawn, selection_changed=selection_changed)
     if withdrawn:
         return finish('review: withdrawn cells')
-    if installed and not changed and not selection_changed:
+    if installed and not moved and not changed and not selection_changed:
         return finish('unchanged')
-    if status.get('held_revisions') == catalog_revisions(cells, config['cells']):
+    if is_held(status, cells, config):
         return finish('held', detail='These are the sources of the release rolled back from')
 
     try:
         stage, candidate = build(config_path, xml)
         validate_candidate(stage, candidate, config, xml)
+        keep_raster(candidate, installed)
         promote(store, stage, candidate, keep)
     except (OSError, ValueError, KeyError, subprocess.SubprocessError, zipfile.BadZipFile,
             HTTPException, ImportError) as error:
@@ -371,9 +391,8 @@ def rollback(store=STORE, now=None):
         raise ValueError('Installed vector differs from history. Run a managed check before rollback')
     prior.pop('raster', None)
     archive_file(store, prior)
-    # Raster and ENC releases are independent, as install() keeps them.
-    if current.get('raster') and current.get('region') == prior.get('region'):
-        prior = {**prior, 'schema_version': 2, 'raster': current['raster']}
+    # Raster and ENC releases are independent, so the installed raster stays, as in release().
+    keep_raster(prior, current)
     write(store / MANIFEST, prior)
     write(store / RELEASES, [prior, current] + history[2:])
     status = load(store / STATUS, {})
@@ -407,13 +426,17 @@ if __name__ == '__main__':
     parser.add_argument('snapshot', type=Path, nargs='?')
     parser.add_argument('--verify-downloads', action='store_true', help='Download every selected cell and compare uncompressed ZIP members')
     parser.add_argument('--release', type=Path, metavar='CONFIG', help='Check, and build, validate and publish a release when sources changed')
+    parser.add_argument('--change-coverage', action='store_true', help='With --release: replace the installed region with the configured one')
     parser.add_argument('--rollback', action='store_true', help='Return to the retained prior release')
     parser.add_argument('--status', action='store_true', help='Print the installed release and the last check')
     parser.add_argument('--store', type=Path, default=STORE, help='Release directory (default: web/public/charts)')
     parser.add_argument('--keep', type=int, default=KEEP, help='Releases retained, the installed one included')
     args = parser.parse_args()
+    if args.change_coverage and not args.release:
+        parser.error('--change-coverage needs --release')
     if args.release:
-        outcome = prepare_manual(args.store, release, config_path=config_file(args.release), keep=max(2, args.keep))
+        outcome = prepare_manual(args.store, release, config_path=config_file(args.release), keep=max(2, args.keep),
+                                 change_coverage=args.change_coverage)
         print(json.dumps(load(args.store / STATUS), indent=2))
         sys.exit(0 if outcome in CURRENT else 1)
     elif args.rollback:

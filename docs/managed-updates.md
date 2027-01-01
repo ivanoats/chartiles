@@ -21,6 +21,8 @@ withdrawn cell.
 ## One run
 
 0. **Check coverage.** Stop if the installed region, bounds or ordered cell list differs from the configuration.
+   `--change-coverage` overrides this once, to move to a new region. It keeps the
+   raster and the prior region's release for rollback.
 1. **Read the catalog.** A catalog that does not parse, or lists fewer than 90%
    of the cells the last complete one did, is incomplete. The run stops there
    and the release is not touched.
@@ -97,11 +99,12 @@ R2 archives alone. The Actions artifact lasts 14 days.
 
 1. Leave `CHARTS_UPLOAD` off. Set `CHARTS_URL` to
    `https://chartiles-data.ivanstorck.workers.dev/charts`. The default
-   `CHART_CONFIG` is `pipeline/puget-sound-bands.json`. Install the pinned
-   coverage dependencies as in CI for a local run.
+   `CHART_CONFIG` is `pipeline/puget-sound-to-border.json`. Install the pinned
+   coverage dependencies as in CI for a local run. To replace the 120-cell map,
+   follow the [border release steps](border-expansion.md#publish) instead.
 2. Dispatch with **bootstrap** and **dry_run** selected. Bootstrap requires a
    valid manifest and two HTTP 404s for the absent history and status. Any
-   other fetch error stops the job. Check the region, 120 cells, raster and
+   other fetch error stops the job. Check the region, cell count, raster and
    planned writes. An unchanged check plans only the initial records.
 3. Before authorizing writes, deploy the updated Worker. Its manifest response
    must include `X-Chart-Records: 1`. With approval, set `CHARTS_UPLOAD=true`
