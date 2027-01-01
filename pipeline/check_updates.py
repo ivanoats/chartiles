@@ -304,6 +304,12 @@ def previous_release(store):
     return history[1] if len(history) > 1 else None
 
 
+def keep_raster(candidate, installed):
+    """Carry the raster chart over, including to a new region."""
+    if installed and installed.get('raster'):
+        candidate.update(schema_version=2, raster=installed['raster'])
+
+
 def matches_coverage(installed, config):
     return (installed['region'] == config['name'] and installed['bounds'] == config['bounds']
             and [s['name'] for s in installed['sources']] == list(config['cells']))
@@ -356,8 +362,7 @@ def release(config_path, store=STORE, keep=KEEP, build=build_from, catalog=None,
     try:
         stage, candidate = build(config_path, xml)
         validate_candidate(stage, candidate, config, xml)
-        if moved and installed.get('raster'):
-            candidate.update(schema_version=2, raster=installed['raster'])
+        keep_raster(candidate, installed)
         promote(store, stage, candidate, keep)
     except (OSError, ValueError, KeyError, subprocess.SubprocessError, zipfile.BadZipFile,
             HTTPException, ImportError) as error:
