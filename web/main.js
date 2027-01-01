@@ -7,6 +7,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import './style.css';
 import {installCoverage} from './coverage.js';
 import {chartLayers, colors, detailZoom, installImages, renderLegend} from './portrayal.mjs';
+import {trafficLaneLayers, installLaneImages} from './traffic-lanes.mjs';
 
 maplibregl.setWorkerUrl(workerUrl);
 const status = document.querySelector('#status');
@@ -25,7 +26,7 @@ async function start() {
   document.querySelector('h1 small').textContent = manifest.label || manifest.region;
   document.title = `CharTiles · ${manifest.label || manifest.region} inspection`;
   const url = new URL(manifest.pmtiles_url, chartRoot).href;
-  const layers = [{id: 'background', type: 'background', paint: {'background-color': colors.noData}}, ...chartLayers(manifest.counts)];
+  const layers = [{id: 'background', type: 'background', paint: {'background-color': colors.noData}}, ...chartLayers(manifest.counts, trafficLaneLayers(manifest.counts))];
   const sources = {enc: {type: 'vector', url: `pmtiles://${url}`, attribution: 'NOAA ENC · experimental conversion'}};
   if (raster) {
     sources['raster-chart'] = {type: 'raster', tiles: [`pmtiles://${new URL(raster.pmtiles_url, chartRoot).href}/{z}/{x}/{y}.png`], tileSize: raster.tile_size, bounds: raster.bounds, minzoom: raster.minzoom, maxzoom: raster.maxzoom, attribution: raster.attribution};
@@ -38,6 +39,7 @@ async function start() {
     minZoom: manifest.minzoom, maxZoom: 19, hash: true,
     style: {version: 8, sources, layers}});
   installImages(map);
+  installLaneImages(map);
   map.once('style.load', () => {
     installCoverage(map, manifest);
     installChartModes(map, manifest, raster, rasterState, setMode, () => {

@@ -37,8 +37,8 @@ withdrawn cell.
    Positive area counts as overlap. A shared edge or corner alone counts as
    adjacency. Neither changes the selection or triggers a build. Confirm
    candidates against actual ENC coverage before adding them.
-4. **Do nothing when nothing changed.** With the same revisions and the same
-   selection, nothing is downloaded or built, and the store is unchanged apart
+4. **Do nothing when nothing changed.** With the same revisions, cells and
+   layers, nothing is downloaded or built, and the store is unchanged apart
    from `status.json`.
 5. **Build a candidate** in its own workspace from the catalog that was
    compared ([`build.py`](../pipeline/build.py) `build_candidate`). Nothing in
