@@ -63,7 +63,8 @@ npm run dev                          # then open /bc-trial.html
 node scripts/bc-trial-file.mjs       # or pack one HTML file that opens without a server
 ```
 
-`npm run build` leaves the page out of the public site. The build stops at the
+`npm run build` and `npm run build:site` leave out the page and its data, which
+stay in `web/bc-trial-data/` and are not committed. The trial build stops at the
 US boundary charted in NOAA cell US3WA1EF. It reads only the boundary from it.
 
 ## Checks

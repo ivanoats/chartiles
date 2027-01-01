@@ -78,5 +78,10 @@ class MarkTests(unittest.TestCase):
         self.assertTrue(west <= -123.3 < east and south < 48.8 <= north)
 
 
+class OutputTests(unittest.TestCase):
+    def test_trial_data_stays_out_of_the_folder_site_builds_copy(self):
+        self.assertFalse(build_bc.TARGET.is_relative_to(build_bc.ROOT / 'web/public'))
+
+
 if __name__ == '__main__':
     unittest.main()

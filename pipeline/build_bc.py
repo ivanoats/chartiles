@@ -31,7 +31,8 @@ except ImportError:
 SEAMAP = 'https://tiles.openwaters.io/seamap'
 SEAMAP_ZOOM = 14
 LONLAT = 'EPSG:4326'
-TARGET = ROOT / 'web/public/charts/bc-trial'
+# Outside web/public, which every site build copies whole: the trial must stay out of dist.
+TARGET = ROOT / 'web/bc-trial-data'
 DEPTH_CREDIT = ('Contains information licensed under the Open Government Licence – Canada: '
                 'Geological Survey of Canada, Open File 8963')
 MARK_CREDIT = '© OpenStreetMap contributors (ODbL), via Open Waters: Seamap'

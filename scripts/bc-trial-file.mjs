@@ -5,7 +5,7 @@ import {build} from 'vite';
 import {rolldown} from 'rolldown';
 
 const root = path.resolve(import.meta.dirname, '..');
-const data = path.join(root, 'web/public/charts/bc-trial');
+const data = path.join(root, 'web/bc-trial-data');
 const output = path.join(root, 'build/bc-trial.html');
 const manifest = JSON.parse(await fs.readFile(path.join(data, 'manifest.json'), 'utf8'));
 

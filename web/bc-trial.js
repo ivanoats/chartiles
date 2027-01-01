@@ -19,7 +19,7 @@ const DRIES = '#c3d3a4';
 const LAND = '#e9dfc2';
 
 async function start() {
-  const root = new URL('./charts/bc-trial/', location.href);
+  const root = new URL('./bc-trial-data/', location.href);
   const manifest = embedded?.manifest || await (async () => {
     const response = await fetch(new URL('manifest.json', root));
     if (!response.ok) throw new Error('No trial data. Run pipeline/build_bc.py first; see docs/bc-trial.md.');
