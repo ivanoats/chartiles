@@ -81,7 +81,7 @@ def fetch_archive(url, store, item, raster=False):
     return path
 
 
-def prepare(url, config, store, bootstrap=False, undo=False):
+def prepare(url, config, store, bootstrap=False, undo=False, change_coverage=False):
     history, status = restore(url, store, bootstrap)
     if undo:
         if len(history) < 2:
@@ -95,7 +95,7 @@ def prepare(url, config, store, bootstrap=False, undo=False):
         rollback(store)
         outcome = ROLLED_BACK
     else:
-        outcome = release(config, store)
+        outcome = release(config, store, change_coverage=change_coverage)
     print(json.dumps(load(store / STATUS)['last_attempt'], indent=2))
     if outcome in ('released', ROLLED_BACK):
         # Keep a usable rollback target in the artifact, even on the first update.
@@ -136,6 +136,8 @@ def main():
     parser.add_argument('--bootstrap', action='store_true')
     parser.add_argument('--publish-prepared', action='store_true')
     parser.add_argument('--rollback', action='store_true')
+    parser.add_argument('--change-coverage', action='store_true',
+                        help='Replace the published region with the configured one')
     args = parser.parse_args()
     if args.url.rstrip('/') != CHARTS_URL:
         raise ValueError('Check the source URL against the chartiles-charts bucket')
@@ -153,7 +155,8 @@ def main():
             publish(ROOT, bootstrap=args.bootstrap, upload=True)
         return
     baseline.unlink(missing_ok=True)
-    outcome, before = prepare(url, config_file(args.config), STORE, bootstrap=args.bootstrap, undo=args.rollback)
+    outcome, before = prepare(url, config_file(args.config), STORE, bootstrap=args.bootstrap, undo=args.rollback,
+                              change_coverage=args.change_coverage)
     if outcome not in CURRENT and outcome != ROLLED_BACK:
         raise SystemExit(1)
     publish(ROOT, bootstrap=args.bootstrap)

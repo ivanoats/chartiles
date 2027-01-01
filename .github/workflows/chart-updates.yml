@@ -12,6 +12,10 @@ on:
         description: Start from a published manifest without managed records
         type: boolean
         default: false
+      change_coverage:
+        description: Replace the published region with the one in CHART_CONFIG
+        type: boolean
+        default: false
       dry_run:
         description: Skip all writes to R2
         type: boolean
@@ -31,7 +35,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       CHARTS_URL: ${{ vars.CHARTS_URL }}
-      CHART_CONFIG: ${{ vars.CHART_CONFIG || 'pipeline/puget-sound-bands.json' }}
+      CHART_CONFIG: ${{ vars.CHART_CONFIG || 'pipeline/puget-sound-to-border.json' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -54,6 +58,7 @@ jobs:
         run: >-
           python3 -m pipeline.scheduled --url "$CHARTS_URL" --config "$CHART_CONFIG"
           ${{ inputs.bootstrap && '--bootstrap' || '' }}
+          ${{ inputs.change_coverage && '--change-coverage' || '' }}
       - name: Keep the store
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

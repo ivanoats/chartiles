@@ -77,7 +77,8 @@ class Builds:
         body = b'PMTiles\x03' + (b'same' if self.same_bytes else json.dumps(sources).encode())
         (stage / ARCHIVE).write_bytes(body)
         sha = digest(stage / ARCHIVE)
-        return stage, {'region': 'test', 'label': 'Test', 'bounds': BOUNDS, 'built_at': f'build {len(self.calls)}',
+        config = json.loads(Path(config_path).read_text())
+        return stage, {'region': config['name'], 'label': 'Test', 'bounds': config['bounds'], 'built_at': f'build {len(self.calls)}',
                        'sources': sources, 'sha256': sha, 'bytes': len(body),
                        'pmtiles_url': f'./charts/{sha}.pmtiles', 'validation': {'features_checked': 3}}
 
@@ -450,13 +451,13 @@ class ScheduledTests(unittest.TestCase):
         self.enterContext(patch('pipeline.build.build_candidate',
                                 side_effect=lambda path, catalog: self.builds(path, catalog)))
 
-    def run_job(self, xml, bootstrap=False, undo=False):
+    def run_job(self, xml, bootstrap=False, undo=False, change_coverage=False):
         from pipeline.scheduled import prepare, publish
         runner = Path(tempfile.mkdtemp(dir=self.root))
         self.sent.clear()
         with patch('pipeline.check_updates.fetch_catalog', return_value=xml):
             result, _ = prepare('https://example.test/charts', self.config, runner / 'web/public/charts',
-                             bootstrap=bootstrap, undo=undo)
+                             bootstrap=bootstrap, undo=undo, change_coverage=change_coverage)
         if result in ('unchanged', 'released', 'held', 'rolled back'):
             publish(runner, bootstrap, upload=True)
         return result
@@ -496,6 +497,22 @@ class ScheduledTests(unittest.TestCase):
             self.assertEqual(self.run_job(catalog(), bootstrap=True), 'review: coverage mismatch')
         self.assertFalse(self.sent)
         self.assertEqual(len(self.builds.calls), 1)
+
+    def test_a_region_change_keeps_the_raster_and_can_be_rolled_back(self):
+        original = json.loads(self.remote['manifest.json'])
+        self.config.write_text(json.dumps({'name': 'larger', 'bounds': [-123, 47, -122, 49], 'cells': list(CELLS)}))
+        self.assertEqual(self.run_job(catalog(), bootstrap=True), 'review: coverage mismatch')
+        self.assertFalse(self.sent)
+        self.assertEqual(self.run_job(catalog(), bootstrap=True, change_coverage=True), 'released')
+        published = json.loads(self.remote['manifest.json'])
+        self.assertEqual((published['region'], published['bounds']), ('larger', [-123, 47, -122, 49]))
+        self.assertEqual(published['raster'], original['raster'])
+        self.assertNotIn(self.raster, self.sent)
+        self.assertEqual(self.sent[-1], 'manifest.json')
+        self.assertEqual(self.run_job(catalog()), 'unchanged')
+        self.assertEqual(self.run_job(None, undo=True), 'rolled back')
+        self.assertEqual(json.loads(self.remote['manifest.json']), original)
+        self.assertEqual(self.run_job(catalog()), 'review: coverage mismatch')
 
     def test_corrupt_raster_or_prior_archive_stops_first_update(self):
         for name in [self.raster, self.initial + '.pmtiles']:

@@ -42,9 +42,12 @@ NOAA's licence notice covers only the Canadian side.
 Harbor cells US5WA1NN and US5WA1NO run up to about 100 m past the line at
 Blaine. Every source they name is NOAA's, and neither has a CHS notice.
 
-The raster archive behind **Chart view** is separate and is not cut here. Its
-bounds already reach 60° N. Check whether its imagery includes Canadian chart
-data before promoting Chart view for these waters.
+The raster archive behind **Chart view** is separate and is not cut here. It
+comes from a May 2024 NOAA file and already shows detailed Canadian waters on
+the live site, including soundings and lights at Tsawwassen, Boundary Bay,
+Saturna Island and the Penders. The images carry no source or licence notice,
+so we can't tell which parts came from Canadian charts. It stays unchanged in
+this release.
 
 ## Dredged channels
 
@@ -97,15 +100,34 @@ The old northern edge at 48.15° N, the Deception Pass bridge, Friday Harbor,
 Bellingham and the border at Blaine looked continuous on screen. That was a
 spot check by Claude, not a comparison with NOAA's own chart display.
 
-## Before publishing
+## Publish
 
-1. Look over the new waters, starting with the two places above.
-2. The region name, bounds and cell list all change, so the daily checker
-   will stop on a mismatch until `CHART_CONFIG` points at this file. Start
-   its records again with a bootstrap run and keep the 120-cell manifest and
-   archive for rollback. See [managed updates](managed-updates.md).
-3. Import the raster again. The build carries it forward only within
-   the same region name.
-4. Update the pages that say 120 cells and Admiralty Inlet.
+The published map has no release history yet, so this is both the first managed
+release and a change of region. `--change-coverage` allows the new region.
+Without it, a mismatch still stops the run. The release keeps the 120-cell map
+for rollback and carries the Chart view raster over unchanged.
+
+1. Deploy the [Worker](../hosting/README.md#publish-the-worker). The live one
+   does not send `X-Chart-Records: 1` yet, and uploads stop without it.
+2. In the GitHub repository settings, set the variable `CHARTS_URL` to
+   `https://chartiles-data.ivanstorck.workers.dev/charts`. If `CHART_CONFIG` is set,
+   point it at `pipeline/puget-sound-to-border.json`. Add the secrets
+   `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `CLOUDFLARE_API_TOKEN` and
+   `CLOUDFLARE_ACCOUNT_ID`.
+3. Run **Chart updates** from the release branch with **bootstrap**,
+   **change_coverage** and **dry_run** on. Check the summary and the saved
+   chart store: 182 cells, the same raster checksum, and no missing features.
+4. Set the variable `CHARTS_UPLOAD` to `true`. Run it again with **dry_run** off.
+5. Open the live map, then merge the release branch so the site text matches.
+   Daily checks then run with both options off.
+
+On January 1, 2027, we rehearsed step 3 and the rollback against the live
+manifest without uploading. The build took 313 s and gave a 129,905,462-byte
+archive with 97,955 features and none missing. Rolling back restored the live
+manifest exactly.
+
+To go back, follow the [rollback steps](managed-updates.md#rehearse-a-remote-rollback)
+with `pipeline/puget-sound-bands.json`. Set `CHART_CONFIG` to that file too,
+or the daily check stops on the region mismatch.
 
 Experimental chart inspection only. Not for navigation.

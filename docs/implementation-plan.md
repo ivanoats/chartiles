@@ -29,7 +29,7 @@ disagrees with this file, this file wins.
 | Slice 2 — Build-time aid associations | Not started | — |
 | Slice 3 — Verified managed updates | Merged, bootstrap dry run passed, uploads off | `pipeline/check_updates.py`, [managed updates](managed-updates.md) |
 | Slice 4 — Multi-scale coverage policy | Released 2026-12-15, manual seam review remains | [PR #17](https://github.com/ivanoats/chartiles/pull/17), [PR #19](https://github.com/ivanoats/chartiles/pull/19), [coverage policy](coverage-policy.md) |
-| Northern expansion | Built to the Canadian border, unpublished, review pending | [Border expansion](border-expansion.md) |
+| Northern expansion | Built to the Canadian border and reviewed, ready to publish | [Border expansion](border-expansion.md) |
 
 Update this table in the same pull request that changes a slice's state.
 

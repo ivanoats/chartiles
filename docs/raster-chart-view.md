@@ -85,6 +85,7 @@ import time and source/converter provenance. The publisher validates its checksu
 and header before uploading anything. Vector coverage files reference only the
 vector SHA. Rebuilding the same vector region preserves its raster attachment;
 building a different region produces a vector-only manifest until re-imported.
+A managed release with `--change-coverage` carries the raster over.
 
 ## Offline packages
 
