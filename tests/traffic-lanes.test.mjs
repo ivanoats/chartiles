@@ -16,8 +16,6 @@ test('the lane layers form a valid style and draw every lane layer', () => {
   const style = {version: 8, sources: {enc: {type: 'vector', url: 'pmtiles://x'}}, layers};
   assert.deepEqual(validateStyleMin(style), []);
   assert.deepEqual(new Set(layers.map(layer => layer['source-layer'])), new Set(names));
-  // The layer checkboxes find a layer by its name, or its name and -symbol.
-  for (const layer of layers) assert.ok([layer['source-layer'], `${layer['source-layer']}-symbol`].includes(layer.id));
 });
 test('the border releases carry every lane layer the map draws', () => {
   for (const name of ['cape-flattery-to-border', 'puget-sound-to-border']) {

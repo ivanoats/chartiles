@@ -6,7 +6,7 @@ import {rasterDescriptor, installChartModes} from './chart-modes.js';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import './style.css';
 import {installCoverage} from './coverage.js';
-import {detailZoom, installImages} from './portrayal.js';
+import {chartLayers, colors, detailZoom, installImages, renderLegend} from './portrayal.mjs';
 import {trafficLaneLayers, installLaneImages} from './traffic-lanes.mjs';
 
 maplibregl.setWorkerUrl(workerUrl);
@@ -26,30 +26,7 @@ async function start() {
   document.querySelector('h1 small').textContent = manifest.label || manifest.region;
   document.title = `CharTiles · ${manifest.label || manifest.region} inspection`;
   const url = new URL(manifest.pmtiles_url, chartRoot).href;
-  const layers = [{id: 'background', type: 'background', paint: {'background-color': '#e0e4e5'}}];
-  const fills = {DEPARE: '#c0e1ed', DRGARE: '#c0e1ed', LNDARE: '#e9dfc2'};
-  const lines = {M_COVR: '#989f9e', DEPCNT: '#648d9d', COALNE: '#635e4d'};
-  const points = {SOUNDG: '#47616a', BOYLAT: '#bd4a23', BOYSAW: '#bd4a23', BOYSPP: '#b18a13', BCNLAT: '#ab511f', LIGHTS: '#8e6299', WRECKS: '#b32250', UWTROC: '#b32250', OBSTRN: '#b32250'};
-  const add = (id, type, paint, geometry) => {
-    if (!manifest.counts[id]) return;
-    layers.push({id, type, minzoom: detailZoom[id] || 0, source: 'enc', 'source-layer': id, paint,
-      ...(geometry ? {filter: ['==', ['geometry-type'], geometry]} : {})});
-  };
-  for (const [id, color] of Object.entries(fills)) add(id, 'fill', {'fill-color': color, 'fill-opacity': 0.85}, 'Polygon');
-  for (const [id, color] of Object.entries(lines)) add(id, 'line', {'line-color': color, 'line-width': id === 'COALNE' ? 2 : 1});
-  // Above depth areas and contours, below the coastline, soundings and aids.
-  const coastline = layers.findIndex(layer => layer.id === 'COALNE');
-  layers.splice(coastline < 0 ? layers.length : coastline, 0, ...trafficLaneLayers(manifest.counts));
-  for (const [id, color] of Object.entries(points)) {
-    if (!manifest.counts[id]) continue;
-    layers.push({id, type: 'symbol', minzoom: detailZoom[id], source: 'enc', 'source-layer': id,
-      filter: ['==', ['geometry-type'], 'Point'],
-      layout: {'icon-image': id === 'SOUNDG'
-        ? ['concat', 'depth:', ['to-string', ['get', 'depth_m']]] : `aid:${id}`,
-        'icon-allow-overlap': false, 'icon-padding': id === 'SOUNDG' ? 3 : 2}},
-      {id: `${id}-extent`, type: 'line', minzoom: detailZoom[id], source: 'enc', 'source-layer': id,
-      filter: ['!=', ['geometry-type'], 'Point'], paint: {'line-color': color, 'line-width': 2}});
-  }
+  const layers = [{id: 'background', type: 'background', paint: {'background-color': colors.noData}}, ...chartLayers(manifest.counts, trafficLaneLayers(manifest.counts))];
   const sources = {enc: {type: 'vector', url: `pmtiles://${url}`, attribution: 'NOAA ENC · experimental conversion'}};
   if (raster) {
     sources['raster-chart'] = {type: 'raster', tiles: [`pmtiles://${new URL(raster.pmtiles_url, chartRoot).href}/{z}/{x}/{y}.png`], tileSize: raster.tile_size, bounds: raster.bounds, minzoom: raster.minzoom, maxzoom: raster.maxzoom, attribution: raster.attribution};
@@ -143,12 +120,13 @@ async function start() {
     const label = document.createElement('label');
     const input = document.createElement('input'); input.type = 'checkbox'; input.dataset.layer = name; input.checked = count > 0; input.disabled = count === 0;
     input.addEventListener('change', () => {
-      for (const id of [name, `${name}-extent`, `${name}-symbol`]) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', input.checked ? 'visible' : 'none');
+      for (const layer of map.getStyle().layers) if (layer['source-layer'] === name) map.setLayoutProperty(layer.id, 'visibility', input.checked ? 'visible' : 'none');
     });
     label.append(input, ` ${name} (${count})${detailZoom[name] ? ' · z' + detailZoom[name] + '+' : ''}`); document.querySelector('#layers').append(label);
   }
+  renderLegend(document.querySelector('#legend'));
   const zoomHint = document.querySelector('#zoom-hint');
-  const updateZoomHint = () => { zoomHint.textContent = `Zoom ${map.getZoom().toFixed(1)} · aids z11+ · hazards z12+ · depths z14+. Overlapping symbols may be hidden; zoom in to inspect.`; };
+  const updateZoomHint = () => { zoomHint.textContent = `Zoom ${map.getZoom().toFixed(1)} · aids z11+ · hazards z12+ · depths z14+. Where depths crowd, the shallowest shows; zoom in for the rest.`; };
   map.on('zoomend', updateZoomHint);
   updateZoomHint();
   document.querySelector('#reset').onclick = () => map.fitBounds(bounds, {padding: 25});
