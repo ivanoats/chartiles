@@ -1,6 +1,6 @@
 # Implementation plan
 
-Last revised 2026-12-21. The Puget Sound pipeline, raster display, offline
+Last revised 2027-01-01. The Puget Sound pipeline, raster display, offline
 packaging, and light and hazard inspection cards are implemented. The public
 Astro site includes a Markdown developer guide, a blog, and the CUGOS talk.
 The [Shilshole verification fixture](#shilshole-verification-fixture) now runs locally.
@@ -24,16 +24,21 @@ disagrees with this file, this file wins.
 | Slice 1.2 — Continuous integration and license | Done, merged 2026-11-14 | [PR #10](https://github.com/ivanoats/chartiles/pull/10) |
 | Public site and Markdown blog | Astro site deployed. First post is ready for the public blog. | [PR #14](https://github.com/ivanoats/chartiles/pull/14) |
 | CUGOS talk and pilot materials | Deck and guides merged. Sessions and interview outcomes remain to be recorded. | [PR #12](https://github.com/ivanoats/chartiles/pull/12), [PR #13](https://github.com/ivanoats/chartiles/pull/13) |
-| Business review | Overdue, was due 2026-10-29 | [Evidence log](#evidence-log) |
+| Business review | On hold since 2027-01-01, was due 2026-10-29 | [Evidence log](#evidence-log) |
 | Shilshole verification fixture | CharTiles 29/29, [tile57 comparison](#tile57-comparison) partial, visual review pending | [Run the case](../tests/fixtures/README.md#shared-shilshole-verification-case) |
 | Slice 2 — Build-time aid associations | Not started | — |
 | Slice 3 — Verified managed updates | Merged, bootstrap dry run passed, uploads off | `pipeline/check_updates.py`, [managed updates](managed-updates.md) |
 | Slice 4 — Multi-scale coverage policy | Released 2026-12-15, manual seam review remains | [PR #17](https://github.com/ivanoats/chartiles/pull/17), [PR #19](https://github.com/ivanoats/chartiles/pull/19), [coverage policy](coverage-policy.md) |
-| Northern expansion | Proposed, 120-cell selection unchanged | [Deception Pass trials](deception-pass-expansion.md) |
+| Northern expansion | Built to the Canadian border, unpublished, review pending | [Border expansion](border-expansion.md) |
 
 Update this table in the same pull request that changes a slice's state.
 
 ## Sequence
+
+On 2027-01-01 Ivan put the developer interviews and business review on hold
+and chose to extend the charts [to the Canadian border](border-expansion.md)
+first. That overrides steps 1 and 3 below and the interview gate in the
+[review and stop conditions](#review-and-stop-conditions).
 
 1. Hold the overdue business review and prioritize developer interviews.
    Bring the bounded Shilshole fixture below to those interviews. Defer

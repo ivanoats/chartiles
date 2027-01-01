@@ -26,7 +26,7 @@ async function start() {
   document.title = `CharTiles · ${manifest.label || manifest.region} inspection`;
   const url = new URL(manifest.pmtiles_url, chartRoot).href;
   const layers = [{id: 'background', type: 'background', paint: {'background-color': '#e0e4e5'}}];
-  const fills = {DEPARE: '#c0e1ed', LNDARE: '#e9dfc2'};
+  const fills = {DEPARE: '#c0e1ed', DRGARE: '#c0e1ed', LNDARE: '#e9dfc2'};
   const lines = {M_COVR: '#989f9e', DEPCNT: '#648d9d', COALNE: '#635e4d'};
   const points = {SOUNDG: '#47616a', BOYLAT: '#bd4a23', BOYSAW: '#bd4a23', BOYSPP: '#b18a13', BCNLAT: '#ab511f', LIGHTS: '#8e6299', WRECKS: '#b32250', UWTROC: '#b32250', OBSTRN: '#b32250'};
   const add = (id, type, paint, geometry) => {

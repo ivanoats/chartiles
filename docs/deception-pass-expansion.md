@@ -1,5 +1,8 @@
 # Puget Sound through Deception Pass
 
+Superseded January 1, 2027 by the [build to the Canadian border](border-expansion.md),
+which includes every cell listed here.
+
 Proposed December 16, 2026. Keep the [120-cell release](puget-sound-release-baseline.md)
 and its update configuration in place. The next experiment is a separate
 local build with a northern limit of 48.45° N. That puts both sides of

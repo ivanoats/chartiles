@@ -95,6 +95,9 @@ hazards the records represent.
 
 - Without `band_zooms`, every band starts at `minzoom`, so only overlaps are
   resolved.
+- `exclude_nations` cuts the map at the boundary NOAA charts for those nations
+  and leaves out their deep soundings on our side. See the
+  [border expansion](border-expansion.md#where-the-map-stops).
 - The policy needs `M_COVR` among the `layers`.
 - [`puget-sound-bands.json`](../pipeline/puget-sound-bands.json) is Puget
   Sound from coastal to harbor. It holds the 99 harbor cells of
