@@ -11,6 +11,7 @@ Start with the page that matches what you want to do.
 | [Offline bundle](offline-bundle.md) | Building, extracting, and serving the map without an internet connection |
 | [Raster chart view](raster-chart-view.md) | Chart view, vector inspection, and how to import raster imagery |
 | [Feature inspection](feature-inspection.md) | Readable light and hazard cards, source attributes, and validation |
+| [Chart symbols](chart-symbols.md) | Symbol standards, licences, and how the feature map draws its data |
 | [Hosting and site publishing](../hosting/README.md) | Chart uploads, Astro pages, Markdown drafts, and Netlify previews |
 | [CUGOS talk](../talks/cugos/README.md) | Presentation, localhost rehearsal, and sources |
 
