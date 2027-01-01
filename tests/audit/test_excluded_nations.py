@@ -4,7 +4,7 @@ import unittest
 from unittest import mock
 from shapely.geometry import box, mapping, shape
 from pipeline import build
-from pipeline.build import apply_policy, foreign_waters, unattributed, withhold_sources
+from pipeline.build import apply_policy, check_boundary, claim_unlabelled, foreign_waters, unattributed, withhold_sources
 
 CELL = {'name': 'US3WA1EF', 'cscale': '180000'}
 CONFIG = {'minzoom': 8, 'maxzoom': 9, 'bounds': [0, 0, 4, 4]}
@@ -29,6 +29,21 @@ class ExcludedNationTests(unittest.TestCase):
                                 area(None, box(0, 0, 1, 1))], CELL['name'], ['CA'])
         self.assertEqual([shape(h['geometry']).bounds for h in holes], [(2, 0, 4, 4)])
         self.assertEqual((holes[0]['properties']['CATCOV'], holes[0]['properties']['source_layer']), (2, 'M_COVR'))
+
+    def test_unlabelled_waters_follow_the_neighbor_that_labels_them(self):
+        areas = {'coastal': [area('CA', box(0, 2, 4, 4)), area('US', box(0, 0, 4, 2))],
+                 'approach': [area(None, box(0, 2, 2, 3)), area(None, box(0, 1, 2, 2))]}
+        self.assertEqual(claim_unlabelled(areas, ['CA']), {'approach': ['A1']})
+        self.assertEqual([a['properties']['NATION'] for a in areas['approach']], ['CA', None])
+
+    def test_coverage_left_in_excluded_waters_stops_the_build(self):
+        areas = {'coastal': [area('CA', box(0, 2, 4, 4))], 'approach': []}
+
+        def footprints(north):
+            return {'coastal': [], 'approach': [feature('M_COVR', box(0, 0, 4, north), 'covr', CATCOV=1)]}
+        check_boundary(areas, footprints(2.001), ['CA'])
+        with self.assertRaisesRegex(ValueError, 'approach: covers excluded waters'):
+            check_boundary(areas, footprints(2.01), ['CA'])
 
     def test_the_archive_stops_at_the_boundary(self):
         holes = foreign_waters([area('CA', box(2, 0, 4, 4))], CELL['name'], ['CA'])

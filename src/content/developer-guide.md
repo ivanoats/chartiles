@@ -7,9 +7,9 @@ Use the public PMTiles archive to draw wrecks, buoys, lights, and soundings. The
 
 ## Which chart am I looking at?
 
-[Open Inspect features](/inspect.html?view=features#8/48/-122.7) to explore the 182 NOAA electronic chart cells covering our region, from Olympia to the Canadian border. That includes Hood Canal, the San Juan Islands, and Bellingham Bay. Chart view uses a separate NOAA raster archive.
+[Open Inspect features](/inspect.html?view=features#8/48/-122.7) to explore the 197 NOAA electronic chart cells covering our region, from Olympia to the Canadian border and west to Cape Flattery. That includes Hood Canal, the San Juan Islands, Bellingham Bay, and the US side of the Strait of Juan de Fuca. Chart view uses a separate NOAA raster archive.
 
-The vector archive starts with 4 coastal cells at zoom 8. At zoom 11, 24 approach cells add detail. At zoom 13, 154 harbor cells join them. A more detailed chart takes over only where it has coverage. Elsewhere you’ll still see the broader chart. The viewer also controls when individual symbols and labels appear.
+The vector archive starts with 5 coastal cells at zoom 8. At zoom 11, 32 approach cells add detail. At zoom 13, 160 harbor cells join them. A more detailed chart takes over only where it has coverage. Elsewhere you’ll still see the broader chart. The viewer also controls when individual symbols and labels appear.
 
 If you query the same spot at two zooms, check `source_cell` each time. Turn on **Coverage** to see where the source charts overlap. The [coverage policy](https://github.com/ivanoats/chartiles/blob/main/docs/coverage-policy.md) explains how the build chooses between them.
 

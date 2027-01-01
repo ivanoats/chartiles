@@ -25,6 +25,9 @@ ARCHIVE = 'chart.pmtiles'
 MANIFEST = 'manifest.json'
 # Metres. Only a deeper sounding from an excluded nation goes without review.
 WITHHOLD_DEEPER_THAN = 50
+# Degrees, about 300 m north to south. Cells chart one boundary at several scales,
+# so their lines disagree by slivers. Anything wider than this is not a sliver.
+BOUNDARY_TOLERANCE = 0.0027
 
 
 def config_file(path):
@@ -137,6 +140,45 @@ def foreign_waters(administrative, cell, nations):
              'properties': {**normalize(area, cell, 'ADMARE')['properties'],
                             'source_layer': 'M_COVR', 'CATCOV': 2}}
             for area in administrative if area['properties'].get('NATION') in nations]
+
+
+def polygons(features):
+    from shapely import force_2d, make_valid
+    from shapely.geometry import shape
+    return [make_valid(force_2d(shape(f['geometry']))) for f in features]
+
+
+def claim_unlabelled(administrative, nations):
+    """Give an area that names no nation the nation its neighbors chart there.
+
+    NOAA leaves NATION off some areas, including Canadian waters in US4WA1IE and
+    US4WA1JE. One lying mostly inside an excluded nation's waters as another cell
+    labels them belongs to that nation too. Returns what was claimed, by cell."""
+    from shapely import union_all
+    claimed = {}
+    for nation in nations:
+        labelled = union_all(polygons(f for areas in administrative.values() for f in areas
+                                      if f['properties'].get('NATION') == nation))
+        for name, areas in administrative.items():
+            blank = [f for f in areas if not f['properties'].get('NATION')]
+            for area, polygon in zip(blank, polygons(blank)):
+                if polygon.area and polygon.intersection(labelled).area > polygon.area / 2:
+                    area['properties']['NATION'] = nation
+                    claimed.setdefault(name, []).append(area['properties'].get('LNAM'))
+    return claimed
+
+
+def check_boundary(administrative, footprints, nations):
+    """Stop if a cell still covers water that another cell gives to an excluded nation."""
+    from shapely import union_all
+    foreign = {name: union_all(polygons(f for f in areas if f['properties'].get('NATION') in nations))
+               for name, areas in administrative.items()}
+    everywhere = union_all(list(foreign.values()))
+    for name, footprint in footprints.items():
+        covered = union_all(polygons(f for f in footprint if f['properties'].get('CATCOV') == 1))
+        left = covered.intersection(everywhere).difference(foreign[name])
+        if not left.buffer(-BOUNDARY_TOLERANCE / 2).is_empty:
+            raise ValueError(f'{name}: covers excluded waters it does not label, near {left.bounds}; review')
 
 
 def withhold_sources(grouped, nations):
@@ -273,7 +315,7 @@ def extract_cells(stage, cells, config, snapshot):
     """Fetch each cell, record its archive digest, and read its layers as GeoJSON."""
     env = dict(os.environ, OGR_S57_OPTIONS='UPDATES=APPLY,SPLIT_MULTIPOINT=ON,ADD_SOUNDG_DEPTH=ON')
     grouped = {layer: [] for layer in config['layers']}
-    counts = {}
+    counts, administrative = {}, {}
     for cell in cells:
         name = cell['name']
         print(f'Downloading and extracting {name}', flush=True)
@@ -286,17 +328,33 @@ def extract_cells(stage, cells, config, snapshot):
             grouped[layer].extend(normalize(f, name, layer) for f in features)
             counts[name][layer] = len(features)
         if config.get('exclude_nations'):
-            administrative = read_layer(stage, name, source, 'ADMARE', listing, config, env)
-            foreign = foreign_waters(administrative, name, config['exclude_nations'])
-            grouped['M_COVR'].extend(foreign)
-            # The depth audit reads each cell's own footprint file. Without one,
-            # the coverage policy stops the build and names the cell.
-            footprint = stage / f'{name}-M_COVR.json'
-            if footprint.exists():
-                collection = json.loads(footprint.read_text())
-                collection['features'].extend(foreign)
-                footprint.write_text(json.dumps(collection))
+            administrative[name] = read_layer(stage, name, source, 'ADMARE', listing, config, env)
+    exclude_waters(stage, grouped, administrative, config)
     return grouped, counts
+
+
+def exclude_waters(stage, grouped, administrative, config):
+    """Turn excluded nations' waters into no coverage once every cell's labels are known."""
+    nations = config.get('exclude_nations')
+    if not nations:
+        return
+    claimed = claim_unlabelled(administrative, nations)
+    if claimed:
+        print(f'Unlabelled areas treated as {"/".join(nations)}: {claimed}', flush=True)
+    footprints = {name: [] for name in administrative}
+    for feature in grouped['M_COVR']:
+        footprints[feature['properties']['source_cell']].append(feature)
+    check_boundary(administrative, footprints, nations)
+    for name, areas in administrative.items():
+        foreign = foreign_waters(areas, name, nations)
+        grouped['M_COVR'].extend(foreign)
+        # The depth audit reads each cell's own footprint file. Without one,
+        # the coverage policy stops the build and names the cell.
+        footprint = stage / f'{name}-M_COVR.json'
+        if footprint.exists():
+            collection = json.loads(footprint.read_text())
+            collection['features'].extend(foreign)
+            footprint.write_text(json.dumps(collection))
 
 
 def fetch_cell(stage, cell, snapshot):

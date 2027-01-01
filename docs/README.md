@@ -40,7 +40,8 @@ historical context.
 
 ## Plan the next pilot
 
-- [Puget Sound to the Canadian border](border-expansion.md) for the built, unpublished northern expansion.
+- [Puget Sound to the Canadian border](border-expansion.md) for the northern expansion, released January 1, 2027.
+- [West to Cape Flattery](cape-flattery-expansion.md) for the built, unpublished western expansion and its publish steps.
 - [Puget Sound through Deception Pass](deception-pass-expansion.md) for the earlier, superseded proposal.
 - [BC trial](bc-trial.md) for survey-grid depths and OpenStreetMap marks in the southern Gulf Islands.
 - [Implementation plan](implementation-plan.md) for current status and acceptance criteria.

@@ -99,7 +99,7 @@ R2 archives alone. The Actions artifact lasts 14 days.
 
 1. Leave `CHARTS_UPLOAD` off. Set `CHARTS_URL` to
    `https://chartiles-data.ivanstorck.workers.dev/charts`. The default
-   `CHART_CONFIG` is `pipeline/puget-sound-to-border.json`. Install the pinned
+   `CHART_CONFIG` is `pipeline/cape-flattery-to-border.json`. Install the pinned
    coverage dependencies as in CI for a local run. To replace the 120-cell map,
    follow the [border release steps](border-expansion.md#publish) instead.
 2. Dispatch with **bootstrap** and **dry_run** selected. Bootstrap requires a

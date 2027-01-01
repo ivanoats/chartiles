@@ -1,8 +1,8 @@
 # System context (C4 level 1)
 
 CharTiles makes selected NOAA chart features inspectable in a browser.
-The public vector release combines 182 NOAA cells from Olympia to the
-Canadian border. NOAA raster imagery has independent coverage. The viewer is for
+The public vector release combines 197 NOAA cells from Olympia to the
+Canadian border and west to Cape Flattery. NOAA raster imagery has independent coverage. The viewer is for
 experimental chart inspection and carries a not-for-navigation notice.
 
 ```mermaid

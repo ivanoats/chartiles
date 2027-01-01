@@ -1,7 +1,8 @@
 # Puget Sound to the Canadian border
 
-Built and checked January 1, 2027. Nothing here is published. The live map is
-still the [120-cell release](puget-sound-release-baseline.md).
+Built, checked and published January 1, 2027, replacing the
+[120-cell release](puget-sound-release-baseline.md). The next step is the
+[expansion west to Cape Flattery](cape-flattery-expansion.md).
 
 [`pipeline/puget-sound-to-border.json`](../pipeline/puget-sound-to-border.json)
 adds 62 NOAA cells and moves the edges of the map from 48.15° N to 49.005° N

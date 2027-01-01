@@ -25,6 +25,12 @@ from shapely.geometry import box, mapping, shape
 from shapely.ops import unary_union
 
 
+# Square degrees, about 1 square centimetre. Three cells meeting at a corner can leave
+# a clipped area this small from rounding alone. It is finer than the deepest tile's
+# grid (9 mm), so tiling loses it and the archive check would stop the build.
+ROUNDING_AREA = 1e-14
+
+
 def band_of(name):
     """The usage band a NOAA cell name carries in its third character."""
     band = name[2:3]
@@ -138,6 +144,12 @@ def clip(feature, mask):
     return {**feature, 'geometry': mapping(left)}
 
 
+def is_rounding(kept):
+    """Whether clipping reduced an area to a remnant no tile can hold."""
+    geometry = shape(kept['geometry'])
+    return get_dimensions(geometry) == 2 and geometry.area < ROUNDING_AREA
+
+
 def apply(feature, spans, individual_masks=None):
     """The feature once for each span that leaves any of it, each copy
     carrying the span's zooms for tippecanoe."""
@@ -149,7 +161,7 @@ def apply(feature, spans, individual_masks=None):
             kept = clip(kept, footprint)
             if kept is None:
                 break
-        if kept is None:
+        if kept is None or is_rounding(kept):
             continue
         kept = dict(kept)
         kept['tippecanoe'] = {**feature.get('tippecanoe', {}), 'minzoom': low, 'maxzoom': high}
