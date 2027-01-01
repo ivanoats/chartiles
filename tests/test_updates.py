@@ -383,6 +383,18 @@ class ReleaseTests(unittest.TestCase):
         path.write_text(json.dumps(dict(current, schema_version=2, raster={'date': 'new'})))
         self.assertEqual(rollback(self.store)['raster'], {'date': 'new'})
 
+    def test_rollback_across_regions_keeps_a_raster_imported_since(self):
+        self.run_release(catalog())
+        self.run_release(catalog(updn={CELLS[0]: 1}))
+        path = self.store / 'manifest.json'
+        history = json.loads((self.store / 'releases.json').read_text())
+        current = dict(json.loads(path.read_text()), region='larger')
+        history[0] = dict(history[0], region='larger')
+        (self.store / 'releases.json').write_text(json.dumps(history))
+        path.write_text(json.dumps(dict(current, schema_version=2, raster={'date': 'new'})))
+        restored = rollback(self.store)
+        self.assertEqual((restored['region'], restored['raster']), (history[1]['region'], {'date': 'new'}))
+
     def test_incomplete_revisions_and_expected_failures_are_recorded(self):
         from http.client import IncompleteRead
         for tag in ('edtn', 'updn', 'isdt', 'cscale'):
@@ -513,6 +525,14 @@ class ScheduledTests(unittest.TestCase):
         self.assertEqual(self.run_job(None, undo=True), 'rolled back')
         self.assertEqual(json.loads(self.remote['manifest.json']), original)
         self.assertEqual(self.run_job(catalog()), 'review: coverage mismatch')
+
+    def test_rollback_refuses_a_coverage_change(self):
+        from pipeline.scheduled import main
+        args = ['scheduled', '--url', 'https://example.test/charts', '--config', 'x', '--rollback', '--change-coverage']
+        with patch('sys.argv', args), patch('sys.stderr') as stderr, self.assertRaises(SystemExit) as stop:
+            main()
+        self.assertEqual(stop.exception.code, 2)
+        self.assertIn('--change-coverage', ''.join(c.args[0] for c in stderr.write.call_args_list))
 
     def test_corrupt_raster_or_prior_archive_stops_first_update(self):
         for name in [self.raster, self.initial + '.pmtiles']:

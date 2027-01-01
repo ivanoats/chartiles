@@ -380,12 +380,10 @@ def rollback(store=STORE, now=None):
     current, prior = load(store / MANIFEST), dict(history[1])
     if not current or not same_vector(current, history[0]):
         raise ValueError('Installed vector differs from history. Run a managed check before rollback')
-    prior_raster = prior.pop('raster', None)
+    prior.pop('raster', None)
     archive_file(store, prior)
-    # Raster and ENC releases are independent, as install() keeps them.
-    if current.get('raster') and (current.get('region') == prior.get('region')
-                                  or current['raster'] == prior_raster):
-        prior = {**prior, 'schema_version': 2, 'raster': current['raster']}
+    # Raster and ENC releases are independent, so the installed raster stays, as in release().
+    keep_raster(prior, current)
     write(store / MANIFEST, prior)
     write(store / RELEASES, [prior, current] + history[2:])
     status = load(store / STATUS, {})
@@ -425,6 +423,8 @@ if __name__ == '__main__':
     parser.add_argument('--store', type=Path, default=STORE, help='Release directory (default: web/public/charts)')
     parser.add_argument('--keep', type=int, default=KEEP, help='Releases retained, the installed one included')
     args = parser.parse_args()
+    if args.change_coverage and not args.release:
+        parser.error('--change-coverage needs --release')
     if args.release:
         outcome = prepare_manual(args.store, release, config_path=config_file(args.release), keep=max(2, args.keep),
                                  change_coverage=args.change_coverage)

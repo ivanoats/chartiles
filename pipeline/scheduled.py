@@ -139,6 +139,8 @@ def main():
     parser.add_argument('--change-coverage', action='store_true',
                         help='Replace the published region with the configured one')
     args = parser.parse_args()
+    if args.rollback and args.change_coverage:
+        parser.error('--change-coverage cannot be combined with --rollback')
     if args.url.rstrip('/') != CHARTS_URL:
         raise ValueError('Check the source URL against the chartiles-charts bucket')
     url = CHARTS_URL
