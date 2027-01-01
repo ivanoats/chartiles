@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>CharTiles · Gulf Islands trial</title></head>
+<body class="bc-trial">
+<header><h1>CharTiles <small>Southern Gulf Islands, BC · trial</small></h1><strong>Not an official chart · Not for navigation</strong><output id="status">Loading…</output></header>
+<main><div id="map" aria-label="Trial map of the southern Gulf Islands"></div>
+<aside>
+  <h2>What this is</h2>
+  <p>Depths from a Geological Survey of Canada grid, under crowd-sourced marks from OpenStreetMap. The Canadian Hydrographic Service has not reviewed or endorsed it.</p>
+  <p id="gaps" class="warning"></p>
+  <h2>Selected</h2>
+  <section id="details" aria-live="polite">Click a mark or the water.</section>
+  <button id="inspect-centre" type="button" disabled>Inspect map centre</button>
+  <h2>Key</h2>
+  <ul id="depth-key"></ul>
+  <ul id="mark-key"></ul>
+  <p>Depths in metres below Canadian chart datum (lowest low water, large tide). Green dries or is above datum.</p>
+  <h2>Layers</h2>
+  <fieldset id="layers"><legend>Show</legend></fieldset>
+  <h2>Sources</h2>
+  <ul id="sources"></ul>
+</aside></main>
+<script type="module" src="/bc-trial.js"></script></body></html>

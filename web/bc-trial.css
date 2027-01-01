@@ -1,0 +1,16 @@
+/* The trial page reuses style.css and adds only what it needs. */
+.bc-trial h2 {font-size:15px;margin:20px 0 6px}
+.bc-trial h2:first-child {margin-top:0}
+.bc-trial .warning {border-left:3px solid #a64a21;padding:8px 10px;background:#fff9ed}
+.bc-trial ul {list-style:none;padding:0;margin:6px 0;font-size:13px;columns:2}
+.bc-trial li {display:flex;align-items:center;gap:8px;margin:2px 0;break-inside:avoid}
+.bc-trial #sources {columns:1}
+.bc-trial .swatch {width:18px;height:14px;border:1px solid #7d979a;flex:none}
+.bc-trial .symbol {width:18px;text-align:center;font-weight:700;flex:none}
+.bc-trial #details {max-height:none;font-size:13px}
+.bc-trial #details h3 {font-size:15px;margin:0 0 4px}
+.bc-trial #details p {margin:4px 0}
+.bc-trial #details dl {font-size:12px;margin:8px 0 0}
+.bc-trial #details dt {font-weight:600}
+.bc-trial #details dd {margin:0 0 4px}
+.bc-trial #details > article + article {border-top:1px solid #bbc6bd;margin-top:10px;padding-top:10px}

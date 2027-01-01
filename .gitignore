@@ -2,6 +2,7 @@ node_modules/
 dist/
 build/
 web/public/charts/
+web/bc-trial-data/
 __pycache__/
 .venv/
 .DS_Store
