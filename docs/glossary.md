@@ -14,7 +14,7 @@ ChartTiles sits at the intersection of marine hydrography, geospatial tooling, a
 
 **S-57.** IHO Special Publication 57. The transfer format ENCs are distributed in. File extension is `.000` (cell base data). Cell-based, object-oriented, weird. The pipeline parses this with GDAL's S-57 driver.
 
-**S-52.** IHO Special Publication 52. The presentation library: how S-57 features should be rendered visually (symbols, colors, day/dusk/night palettes). Not a file format — a spec. ChartTiles approximates S-52 in a MapLibre style; full compliance is a stretch goal.
+**S-52.** IHO Special Publication 52. The presentation library: how S-57 features should be rendered visually (symbols, colors, day/dusk/night palettes). Not a file format — a spec. CharTiles borrows some of its display rules but draws its own symbols after U.S. Chart No. 1; see [chart symbols](chart-symbols.md).
 
 **S-100.** The successor framework to S-57; modern, XML/GML-based, modular. NOAA is migrating. Out of scope until v2.0.
 

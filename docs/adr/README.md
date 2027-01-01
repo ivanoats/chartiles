@@ -26,6 +26,7 @@ For deployed behavior and module boundaries, see the [architecture reference](..
 | [0010](0010-astro-for-public-content.md) | Use Astro for public content | Accepted | 2026-11-16 |
 | [0011](0011-multi-scale-coverage.md) | Select chart coverage by zoom during the vector build | Accepted | 2026-12-15 |
 | [0012](0012-managed-chart-updates.md) | Keep the last good chart release through a scheduled update | Proposed | 2026-12-15 |
+| [0013](0013-chart-no-1-symbols.md) | Draw our own symbols after U.S. Chart No. 1 | Proposed | 2027-01-01 |
 
 ## Authoring conventions
 

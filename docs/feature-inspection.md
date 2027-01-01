@@ -20,7 +20,7 @@ the chart update date or a verification of current conditions.
 
 Buoy titles use an explicit `LNAM_REFS` link from a buoy to the selected light,
 within the same source cell. The viewer searches loaded source tiles, including
-buoy records whose symbols are hidden by collision handling. Duplicate tile
+buoy records outside the visible map. Duplicate tile
 copies are collapsed. A unique linked buoy name takes precedence over the light’s
 own `OBJNAM`. Missing, unnamed, or ambiguous associations fall back to the light’s
 `OBJNAM`, then a colour/light title;
@@ -72,8 +72,9 @@ raw details, and clearing the selection when changing display modes. Additional
 browser cases inspect a real wreck with unknown depth, an awash rock with zero
 charted depth, and a sounding from the retained `US5SEAGK` cell.
 
-Aid icons are preloaded when the style loads so switching from initially hidden
-vector layers produces inspectable symbols. Existing collision rules still apply.
+Images are drawn when a tile first asks for them, so switching from initially hidden
+vector layers produces inspectable symbols. Hazards and aids always draw; see
+[chart symbols](chart-symbols.md).
 
 Further aid association enrichment is subject to the business review and
 sequencing in the implementation plan. Light ranges and sectors remain
@@ -90,5 +91,5 @@ which resolves missing images before that response is returned.
 
 The browser regression selects the fixture sounding on fresh loads at zooms
 14, 15, 16, 17, and 18 without touching the layer toggle. Rocks, wrecks, and buoy
-cards also pass. Existing symbol collision rules still apply, so overlapping
+cards also pass. Soundings still give way to each other, so overlapping
 labels can still be hidden; this fix does not force every sounding to display.

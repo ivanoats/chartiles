@@ -26,7 +26,8 @@ maps those responsibilities to the repository.
 | [`scripts/stage-site.mjs`](../../scripts/stage-site.mjs) | Stages the Vite inspection viewer and CUGOS deck in the Astro output. |
 | [`web/main.js`](../../web/main.js) | Loads the manifest, creates MapLibre sources and layers, and runs feature selection. |
 | [`web/chart-modes.js`](../../web/chart-modes.js) | Validates the raster descriptor and manages mode changes and source status. |
-| [`web/portrayal.js`](../../web/portrayal.js), [`web/coverage.js`](../../web/coverage.js) | Set inspection symbols and zoom thresholds and show edge review records and load the optional source footprint overlay. |
+| [`web/portrayal.mjs`](../../web/portrayal.mjs), [`web/symbols.mjs`](../../web/symbols.mjs) | Order the chart layers, set zoom thresholds, and choose and draw [chart symbols](../chart-symbols.md). |
+| [`web/coverage.js`](../../web/coverage.js) | Shows edge review records and loads the optional source footprint overlay. |
 | [`web/feature-cards.mjs`](../../web/feature-cards.mjs), [`web/s57-attributes.mjs`](../../web/s57-attributes.mjs) | Render readable feature attributes, keeping raw data and source context available. |
 
 See [data flows](data-flows.md) for how these modules interact during a release.
