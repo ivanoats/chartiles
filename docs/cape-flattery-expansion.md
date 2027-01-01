@@ -1,7 +1,7 @@
 # West to Cape Flattery
 
-Built and checked January 1, 2027. Nothing here is published. The live map is
-still the 182-cell [border release](border-expansion.md).
+Released January 1, 2027: 197 cells, 143,522,982 bytes, no missing features. It replaced the
+182-cell [border release](border-expansion.md), which is kept as the rollback target until the next release.
 
 [`pipeline/cape-flattery-to-border.json`](../pipeline/cape-flattery-to-border.json)
 adds 15 NOAA cells and moves the western edge from 123.30° W to 124.80° W.
@@ -88,9 +88,9 @@ own chart display.
 Traffic lanes (`TSSLPT`, `TSEZNE`) and special-purpose beacons (`BCNSPP`) are
 in NOAA's charts here but not in the CharTiles layers, as in the rest of the map.
 
-## Publish
+## How it was published
 
-Publish from the release branch, then merge it. The daily run at 11:17 UTC
+For the next coverage change, follow the same steps. Publish from the release branch, then merge it. The daily run at 11:17 UTC
 uses the config on `main`, and it stops without changing anything when that
 differs from the live map. So do both between two daily runs.
 
