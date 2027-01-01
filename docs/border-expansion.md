@@ -32,10 +32,15 @@ distribute that work. NOAA's own data needs no licence.
 - A buoy, hazard or depth of 50 m or less from a Canadian source on the US side
   stops the build for review. None turned up.
 
-Depth areas and contours in that same corner carry no source reference.
-NOAA's licence notice covers only the Canadian side, so they stay.
+These checks can only read a source that the chart names. Across the build,
+41,069 of 155,861 features name none: 20,271 contours, 18,441 depth areas,
+2,342 land areas, 12 coastlines and one light, at Tacoma, in three cells. No
+buoy, hazard or sounding is among them. Stopping on a missing source would stop
+every build, so these stay, and new builds count them in
+`coverage_policy.unattributed`. In US3WA1EF, 2,274 of them are on the US side.
+NOAA's licence notice covers only the Canadian side.
 Harbor cells US5WA1NN and US5WA1NO run up to about 100 m past the line at
-Blaine. Everything in them is NOAA's, with no CHS notice.
+Blaine. Every source they name is NOAA's, and neither has a CHS notice.
 
 The raster archive behind **Chart view** is separate and is not cut here. Its
 bounds already reach 60° N. Check whether its imagery includes Canadian chart

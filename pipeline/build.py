@@ -162,6 +162,14 @@ def withhold_sources(grouped, nations):
     return kept, [unique[key] for key in sorted(unique)]
 
 
+def unattributed(grouped):
+    """Count features whose cell names no source (SORIND), which `withhold_sources`
+    cannot judge. NOAA leaves it off most depth areas, contours and land."""
+    counts = policy_layer_counts({layer: [f for f in features if not f['properties'].get('SORIND')]
+                                  for layer, features in grouped.items() if layer != 'M_COVR'})
+    return {layer: count for layer, count in counts.items() if count}
+
+
 def build_summary(manifest):
     summary = {'bytes': manifest['bytes'], 'seconds': manifest['build_seconds'], 'counts': manifest['counts']}
     reviews = manifest.get('coverage_policy', {}).get('edge_review')
@@ -213,7 +221,8 @@ def build_candidate(config_path, snapshot=None, catalog=None):
         grouped, policy = apply_policy(grouped, cells, config)
         if config.get('exclude_nations'):
             grouped, withheld = withhold_sources(grouped, config['exclude_nations'])
-            policy.update(excluded_nations=config['exclude_nations'], withheld=withheld)
+            policy.update(excluded_nations=config['exclude_nations'], withheld=withheld,
+                          unattributed=unattributed(grouped))
         layer_counts = policy_layer_counts(grouped)
     else:
         layer_counts = {layer: len(features) for layer, features in grouped.items()}

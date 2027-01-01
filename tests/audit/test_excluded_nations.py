@@ -4,7 +4,7 @@ import unittest
 from unittest import mock
 from shapely.geometry import box, mapping, shape
 from pipeline import build
-from pipeline.build import apply_policy, foreign_waters, withhold_sources
+from pipeline.build import apply_policy, foreign_waters, unattributed, withhold_sources
 
 CELL = {'name': 'US3WA1EF', 'cscale': '180000'}
 CONFIG = {'minzoom': 8, 'maxzoom': 9, 'bounds': [0, 0, 4, 4]}
@@ -45,6 +45,15 @@ class ExcludedNationTests(unittest.TestCase):
         kept, withheld = withhold_sources(grouped, ['CA'])
         self.assertEqual([f['properties']['feature_key'] for f in kept['SOUNDG']], ['1:120.5', '1:3'])
         self.assertEqual(withheld, [{'feature_key': '1:120', 'source': 'CA,CA,graph,CA1'}])
+
+    def test_features_that_name_no_source_are_kept_and_counted_once(self):
+        blank = feature('DEPARE', box(1, 1, 2, 2), 'blank', SORIND='')
+        grouped = {'DEPARE': [blank, blank, feature('DEPARE', box(1, 1, 2, 2), 'absent')],
+                   'SOUNDG': [sounding(1, 5, 'US,US,graph,Chart 1')],
+                   'M_COVR': [feature('M_COVR', box(0, 0, 4, 4), 'covr', CATCOV=1)]}
+        kept, _ = withhold_sources(grouped, ['CA'])
+        self.assertEqual(kept, grouped)
+        self.assertEqual(unattributed(kept), {'DEPARE': 2})
 
     def test_a_foreign_hazard_or_shallow_depth_stops_the_build(self):
         rock = feature('UWTROC', box(1, 1, 1, 1).centroid, 'rock', SORIND='CA,CA,graph,CA1')
