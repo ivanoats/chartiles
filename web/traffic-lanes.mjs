@@ -6,7 +6,8 @@ const fills = {TSEZNE: 0.28, PRCARE: 0.1, TSSLPT: 0.06, TWRTPT: 0.06, RCTLPT: 0.
 // Two-way routes are marked at both ends; the other lanes point the way traffic flows.
 const arrows = {TSSLPT: 'lane:one-way', TWRTPT: 'lane:two-way', RCTLPT: 'lane:recommended'};
 const marks = {PRCARE: 'lane:caution'};
-const arrowZoom = 9;
+// Arrows and caution marks would crowd the chart when zoomed out; the tints still show there.
+const symbolZoom = 9;
 
 /** MapLibre layers for the lane data a chart release has, in drawing order. */
 export function trafficLaneLayers(counts) {
@@ -16,7 +17,7 @@ export function trafficLaneLayers(counts) {
     filter: ['==', ['geometry-type'], 'Polygon'], paint: {'fill-color': laneColor, 'fill-opacity': opacity, 'fill-antialias': false}}));
   const edges = [['TSSBND']].filter(has).map(([id]) => ({id, type: 'line', ...base(id),
     paint: {'line-color': laneColor, 'line-width': 1.25, 'line-dasharray': [6, 3]}}));
-  const symbol = ([id, image]) => ({id: `${id}-symbol`, type: 'symbol', minzoom: arrowZoom, ...base(id),
+  const symbol = ([id, image]) => ({id: `${id}-symbol`, type: 'symbol', minzoom: symbolZoom, ...base(id),
     layout: {'icon-image': image, 'icon-padding': 12,
       ...(arrows[id] ? {'icon-rotate': ['get', 'ORIENT'], 'icon-rotation-alignment': 'map'} : {})}});
   return [...areas, ...edges, ...Object.entries({...arrows, ...marks}).filter(has).map(symbol)];

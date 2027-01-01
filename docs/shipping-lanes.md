@@ -20,7 +20,8 @@ cells have no roundabouts, deep-water routes, inshore traffic zones or
 crossings. Fairways (`FAIRWY`), recommended tracks (`RECTRC`) and ferry routes
 (`FERYRT`) are in the cells but are not shipping lanes, so they are left out.
 
-Arrows use NOAA's charted direction (`ORIENT`) and appear from zoom 9. Clicking a
+Arrows use NOAA's charted direction (`ORIENT`). Arrows and warning triangles appear from
+zoom 9, to keep the zoomed-out chart clear; the tints show at every zoom. Clicking a
 lane shows its direction and NOAA's note. The style is in
 [`web/traffic-lanes.mjs`](../web/traffic-lanes.mjs). It is simplified, not S-52.
 

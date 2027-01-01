@@ -11,7 +11,8 @@ const lanes = {
   TWRTPT: ['Two-way route', 'Ships travel in both directions'],
   RCTLPT: ['Recommended direction of traffic', 'A recommended direction, not a traffic lane'],
 };
-const isArea = feature => ['DEPARE', 'DRGARE', ...Object.keys(lanes)].includes(layer(feature));
+const areas = new Set(['DEPARE', 'DRGARE', 'TSSLPT', 'TSEZNE', 'PRCARE', 'TWRTPT', 'RCTLPT']);
+const isArea = feature => areas.has(layer(feature));
 const present = value => value !== undefined && value !== null && value !== '';
 
 export function describeFeature(feature, candidates = []) {
@@ -87,10 +88,12 @@ export function describeFeature(feature, candidates = []) {
   return {kind, title, summary, rows, note};
 }
 
+/** Points and lines first, then the areas around them. */
+export const cardOrder = features => [...features].sort((a, b) => isArea(a) - isArea(b));
+
 export function renderFeatureCards(container, features, candidates = []) {
   container.replaceChildren();
-  const ordered = [...features].sort((a, b) => isArea(a) - isArea(b));
-  for (const feature of ordered) {
+  for (const feature of cardOrder(features)) {
     const card = describeFeature(feature, candidates);
     const article = document.createElement('article');
     article.className = 'feature-card';
