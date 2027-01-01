@@ -29,7 +29,7 @@ distribute that work. NOAA's own data needs no licence.
   their source. They lie west of Point Roberts in 79 to 179 m of water.
   The build leaves them out and lists them in the manifest under
   `coverage_policy.withheld`.
-- A buoy, hazard or depth under 50 m from a Canadian source on the US side
+- A buoy, hazard or depth of 50 m or less from a Canadian source on the US side
   stops the build for review. None turned up.
 
 Depth areas and contours in that same corner carry no source reference.

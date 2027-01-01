@@ -1,5 +1,9 @@
+from pathlib import Path
+import tempfile
 import unittest
+from unittest import mock
 from shapely.geometry import box, mapping, shape
+from pipeline import build
 from pipeline.build import apply_policy, foreign_waters, withhold_sources
 
 CELL = {'name': 'US3WA1EF', 'cscale': '180000'}
@@ -44,9 +48,26 @@ class ExcludedNationTests(unittest.TestCase):
 
     def test_a_foreign_hazard_or_shallow_depth_stops_the_build(self):
         rock = feature('UWTROC', box(1, 1, 1, 1).centroid, 'rock', SORIND='CA,CA,graph,CA1')
-        for layer, item in (('UWTROC', rock), ('SOUNDG', sounding(1, 4, 'CA,CA,graph,CA1'))):
+        for layer, item in (('UWTROC', rock), ('SOUNDG', sounding(1, 4, 'CA,CA,graph,CA1')),
+                            ('SOUNDG', sounding(1, 50, 'CA,CA,graph,CA1'))):
             with self.subTest(layer), self.assertRaisesRegex(ValueError, 'review'):
                 withhold_sources({layer: [item]}, ['CA'])
+
+    def test_a_foreign_footprint_source_does_not_stop_the_build(self):
+        hole = feature('M_COVR', box(2, 0, 4, 4), 'hole', CATCOV=2, SORIND='CA,CA,graph,CA1')
+        self.assertEqual(withhold_sources({'M_COVR': [hole]}, ['CA']), ({'M_COVR': [hole]}, []))
+
+    def test_a_cell_without_a_footprint_reaches_the_policy_error(self):
+        config = {'layers': ['M_COVR', 'DEPARE'], 'exclude_nations': ['CA'], **CONFIG}
+
+        def read(stage, name, source, layer, *rest):
+            return [feature('DEPARE', box(1, 1, 3, 2), 'area')] if layer == 'DEPARE' else []
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(build, 'read_layer', read), \
+                mock.patch.object(build, 'fetch_cell'), mock.patch.object(build, 'verify_revision'), \
+                mock.patch.object(build.subprocess, 'check_output', return_value=''):
+            grouped, _ = build.extract_cells(Path(folder), [CELL], config, None)
+        with self.assertRaisesRegex(ValueError, 'US3WA1EF: no usable source M_COVR'):
+            apply_policy(grouped, [CELL], config)
 
 
 if __name__ == '__main__':

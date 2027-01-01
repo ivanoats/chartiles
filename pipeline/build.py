@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parents[1]
 CATALOG = 'https://www.charts.noaa.gov/ENCs/ENCProdCat.xml'
 ARCHIVE = 'chart.pmtiles'
 MANIFEST = 'manifest.json'
-# Metres. A shallower sounding from an excluded nation needs review, not removal.
+# Metres. Only a deeper sounding from an excluded nation goes without review.
 WITHHOLD_DEEPER_THAN = 50
 
 
@@ -146,13 +146,16 @@ def withhold_sources(grouped, nations):
     a person deciding: losing a mark, a hazard or a shallow depth stops the build."""
     kept, withheld = {}, []
     for layer, features in grouped.items():
+        if layer == 'M_COVR':  # Footprints, including the excluded waters, are not chart content.
+            kept[layer] = features
+            continue
         kept[layer] = []
         for feature in features:
             props = feature['properties']
             if (props.get('SORIND') or '').split(',')[0] not in nations:
                 kept[layer].append(feature)
                 continue
-            if layer != 'SOUNDG' or props['depth_m'] < WITHHOLD_DEEPER_THAN:
+            if layer != 'SOUNDG' or props['depth_m'] <= WITHHOLD_DEEPER_THAN:
                 raise ValueError(f"{props['feature_key']}: {props['SORIND']} source inside the boundary; review")
             withheld.append({'feature_key': props['feature_key'], 'source': props['SORIND']})
     unique = {item['feature_key']: item for item in withheld}
@@ -277,11 +280,13 @@ def extract_cells(stage, cells, config, snapshot):
             administrative = read_layer(stage, name, source, 'ADMARE', listing, config, env)
             foreign = foreign_waters(administrative, name, config['exclude_nations'])
             grouped['M_COVR'].extend(foreign)
-            # The depth audit reads each cell's own footprint file.
+            # The depth audit reads each cell's own footprint file. Without one,
+            # the coverage policy stops the build and names the cell.
             footprint = stage / f'{name}-M_COVR.json'
-            collection = json.loads(footprint.read_text())
-            collection['features'].extend(foreign)
-            footprint.write_text(json.dumps(collection))
+            if footprint.exists():
+                collection = json.loads(footprint.read_text())
+                collection['features'].extend(foreign)
+                footprint.write_text(json.dumps(collection))
     return grouped, counts
 
 
