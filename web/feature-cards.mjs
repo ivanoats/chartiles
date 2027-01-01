@@ -3,6 +3,7 @@ export {list} from './s57-attributes.mjs';
 const abbreviations = {'1': 'W', '3': 'R', '4': 'G', '6': 'Y'};
 const props = feature => feature.properties || feature;
 const layer = feature => feature.sourceLayer || props(feature).source_layer || props(feature).layer;
+const isArea = feature => ['DEPARE', 'DRGARE'].includes(layer(feature));
 const present = value => value !== undefined && value !== null && value !== '';
 
 export function describeFeature(feature, candidates = []) {
@@ -53,6 +54,11 @@ export function describeFeature(feature, candidates = []) {
     const low = number(p.DRVAL1), high = number(p.DRVAL2);
     summary = low !== null && high !== null ? `${low}–${high} m charted depth range` : 'Depth range incomplete';
     note = 'Area range, not a sounding at the selected feature or current water depth.';
+  } else if (kind === 'DRGARE') {
+    title = p.OBJNAM || 'Dredged area';
+    const low = number(p.DRVAL1);
+    summary = low === null ? 'Dredged depth not recorded' : `${low} m charted dredged depth`;
+    note = 'Recorded chart data. Dredged channels shoal between surveys, so this is not current water depth.';
   } else {
     summary = 'ENC attributes available below.';
   }
@@ -68,7 +74,7 @@ export function describeFeature(feature, candidates = []) {
 
 export function renderFeatureCards(container, features, candidates = []) {
   container.replaceChildren();
-  const ordered = [...features].sort((a, b) => (layer(a) === 'DEPARE') - (layer(b) === 'DEPARE'));
+  const ordered = [...features].sort((a, b) => isArea(a) - isArea(b));
   for (const feature of ordered) {
     const card = describeFeature(feature, candidates);
     const article = document.createElement('article');

@@ -25,7 +25,7 @@ output {display:block;margin:1em 0}aside output {font-size:13px}
 .feature-card dl {font-size:12px;margin:0}
 .feature-card dt {font-weight:600;margin-top:8px}
 .feature-card dd {margin:2px 0}
-.feature-card[data-kind="DEPARE"] {background:#edf6fa}
+.feature-card:is([data-kind="DEPARE"], [data-kind="DRGARE"]) {background:#edf6fa}
 #raw-attributes {margin:14px 0}#raw-attributes summary {cursor:pointer;font-size:13px;font-weight:600}
 
 .edge-review {font-size:13px;overflow-wrap:anywhere}
