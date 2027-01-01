@@ -97,11 +97,13 @@ function obstruction([category, waterLevel, value]) {
   const figures = depthFigures(value);
   if (category === '7' && !figures) return box(-8, -8, 8, 8, [{d: 'M-5,-2H5M-5,2H5M-1,-5L-3,5M3,-5L1,5', stroke: ink, width: 1.3}]);
   const above = ['1', '2', '7'].includes(waterLevel);
+  // Only a hazard that water can cover gets the dotted danger line.
+  const dash = above ? [] : undefined;
   let tint = shoal;
   if (above) tint = '#ffffff';
   else if (waterLevel === '4') tint = drying;
-  if (figures) return box(-13, -10, 13, 10, [ring(11, 8, tint)], {...figures, x: 0, align: 'center', size: 10});
-  return box(-7, -7, 7, 7, [ring(4.5, 4.5, tint, above ? undefined : [0.1, 2.2]), {d: 'M-0.9,0a0.9,0.9 0 1 0 1.8,0a0.9,0.9 0 1 0 -1.8,0Z', fill: [ink]}]);
+  if (figures) return box(-13, -10, 13, 10, [ring(11, 8, tint, dash)], {...figures, x: 0, align: 'center', size: 10});
+  return box(-7, -7, 7, 7, [ring(4.5, 4.5, tint, dash || [0.1, 2.2]), {d: 'M-0.9,0a0.9,0.9 0 1 0 1.8,0a0.9,0.9 0 1 0 -1.8,0Z', fill: [ink]}]);
 }
 
 function sounding(value) {

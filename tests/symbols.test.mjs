@@ -74,6 +74,12 @@ test('hazard symbols follow water level, category and depth', () => {
   assert.equal(symbolFor(evaluate(image, rock, {zoom: 15})).figures.dries, true);
   const shape = id => JSON.stringify(symbolFor(id).shapes);
   assert.equal(new Set(['3', '4', '5'].map(level => shape(`aid:UWTROC||${level}|`))).size, 3);
+  // Only an obstruction that water can cover has a dotted outline.
+  const dash = id => symbolFor(id).shapes[0].dash.length;
+  for (const depth of ['', '-2.1']) {
+    for (const level of ['1', '2', '7']) assert.equal(dash(`aid:OBSTRN||${level}|${depth}`), 0, level);
+    for (const level of ['3', '4', '5', '']) assert.ok(dash(`aid:OBSTRN||${level}|${depth}`) > 0, level);
+  }
   // A hazard with nothing recorded gets the dangerous symbol.
   assert.equal(shape('aid:UWTROC|||'), shape('aid:UWTROC||3|'));
   assert.equal(shape('aid:WRECKS|||'), shape('aid:WRECKS|2|3|'));
