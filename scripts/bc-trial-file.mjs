@@ -22,7 +22,7 @@ const archives = {};
 for (const [name, item] of Object.entries(manifest.archives)) {
   archives[name] = (await fs.readFile(path.join(data, item.pmtiles_url))).toString('base64');
 }
-const safe = text => text.replaceAll('</script', '<\\/script').replaceAll('<!--', '<\\!--');
+const safe = text => text.replace(/<\/(script)/gi, '<\\/$1').replaceAll('<!--', '<\\!--');
 // MapLibre wraps a worker from another origin in a module import, which a file:// page
 // refuses. Every worker here is MapLibre's, so start the packed classic script instead.
 const setup = `const trialWorkerUrl = URL.createObjectURL(new Blob([${safe(JSON.stringify(worker))}], {type: 'text/javascript'}));

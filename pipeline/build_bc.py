@@ -10,9 +10,11 @@ import argparse
 import collections
 import concurrent.futures
 import gzip
+import http.client
 import json
 import math
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
@@ -33,9 +35,15 @@ SEAMAP_ZOOM = 14
 LONLAT = 'EPSG:4326'
 # Outside web/public, which every site build copies whole: the trial must stay out of dist.
 TARGET = ROOT / 'web/bc-trial-data'
-DEPTH_CREDIT = ('Contains information licensed under the Open Government Licence – Canada: '
-                'Geological Survey of Canada, Open File 8963')
-MARK_CREDIT = '© OpenStreetMap contributors (ODbL), via Open Waters: Seamap'
+DEPTH_SOURCE = 'https://open.canada.ca/data/en/dataset/e6e11b99-f0cc-44f7-f5eb-3b995fb1637e'
+DEPTH_CREDITS = [
+    ('Geological Survey of Canada, Open File 8963', DEPTH_SOURCE),
+    ('Contains information licensed under the Open Government Licence – Canada',
+     'https://open.canada.ca/en/open-government-licence-canada')]
+MARK_CREDITS = [
+    ('© OpenStreetMap contributors (ODbL)', 'https://www.openstreetmap.org/copyright'),
+    ('Adapted from © Open Waters: Seamap', 'https://openwaters.io/charts/seamap'),
+    ('CC BY 4.0', 'https://creativecommons.org/licenses/by/4.0/')]
 LIMITATIONS = [
     'Not an official chart and not for navigation',
     'Marks and hazards are crowd-sourced: a missing mark or rock does not mean clear water',
@@ -44,6 +52,17 @@ LIMITATIONS = [
 MARKS = {'buoy': 'buoy', 'beacon': 'beacon', 'daymark': 'beacon', 'light': 'light',
          'rock': 'rock', 'wreck': 'wreck', 'obstruction': 'obstruction'}
 DOCKS = ('pontoon', 'shoreline_construction')
+OSM_TYPES = {1: 'node', 2: 'way', 3: 'relation'}
+
+
+def attribution(credits):
+    return ' · '.join(f'<a href="{url}">{text}</a>' for text, url in credits)
+
+
+def osm_key(feature_id):
+    """Name the OSM element. Nodes, ways and relations can share a number, so
+    Seamap puts the element type in the high bits of its feature id."""
+    return f'{OSM_TYPES[feature_id >> 44]}/{feature_id & (1 << 44) - 1}'
 
 
 def lonlat_tile(lon, lat, zoom=SEAMAP_ZOOM):
@@ -65,14 +84,14 @@ def mark_kind(props):
     return MARKS.get(kind) or MARKS.get(kind.split('_')[0])
 
 
-def mark_properties(props, kind):
+def mark_properties(props, kind, osm_id):
     """Keep only what OpenStreetMap says. Seamap also attaches depths it read
     from other grids, which carry other licences and must not pass for OSM data."""
     kept = {k: v for k, v in props.items() if k.startswith('seamark:')}
-    for key in ('name', 'type', 'category', 'color', 'light', 'osm_id'):
+    for key in ('name', 'type', 'category', 'color', 'light'):
         if props.get(key) not in (None, ''):
             kept[key] = props[key]
-    return {**kept, 'kind': kind}
+    return {**kept, 'kind': kind, 'osm_id': osm_id}
 
 
 def band(high, levels):
@@ -95,7 +114,7 @@ def download_tile(url, path, attempts=4):
     for attempt in range(1, attempts + 1):
         try:
             return download(url, path)
-        except OSError as error:  # HTTPError included
+        except (OSError, http.client.HTTPException) as error:  # HTTP errors and truncated bodies
             if getattr(error, 'code', None) == 404:
                 return path.write_bytes(b'')
             if attempt == attempts:
@@ -118,29 +137,42 @@ def seamap_features(tiles, layer):
     for x, y, layers in tiles:
         content = layers.get(layer, {'features': []})
         for item in content['features']:
-            yield to_lonlat(item, x, y, content['extent']), item['properties']
+            yield to_lonlat(item, x, y, content['extent']), item['properties'], item.get('id')
 
 
-def read_seamap(bounds, folder):
-    """Return land pieces, and marks and docks keyed by OSM id, in lon/lat."""
+def release_folder(cache, release):
+    """Tiles from two Seamap releases must not mix, so each release has its own folder."""
+    return cache / re.sub(r'[^a-z0-9]+', '-', release.lower()).strip('-')
+
+
+def read_seamap(bounds, folder, side):
+    """Return land, and the marks and docks inside `side`, in lon/lat."""
     folder.mkdir(parents=True, exist_ok=True)
     x0, y0 = lonlat_tile(bounds[0], bounds[3])
     x1, y1 = lonlat_tile(bounds[2], bounds[1])
     wanted = [(x, y, folder) for x in range(x0, x1 + 1) for y in range(y0, y1 + 1)]
     with concurrent.futures.ThreadPoolExecutor(6) as pool:
         tiles = list(pool.map(lambda item: fetch_tile(*item), wanted))
-    land = unary_union([make_valid(geometry) for geometry, _ in seamap_features(tiles, 'land')])
-    points, areas, docks = {}, {}, collections.defaultdict(list)
-    for geometry, props in seamap_features(tiles, 'seamark'):
-        kind, key = mark_kind(props), props.get('osm_id')
+    land = unary_union([make_valid(geometry) for geometry, _, _ in seamap_features(tiles, 'land')])
+    # A feature that crosses tiles arrives in pieces, so join them before clipping.
+    points, pieces, docks, properties = {}, collections.defaultdict(list), collections.defaultdict(list), {}
+    for geometry, props, feature_id in seamap_features(tiles, 'seamark'):
+        kind = mark_kind(props)
         if kind:
-            # Rocks and wrecks drawn as areas also get a point; the area is the fallback.
-            group = points if geometry.geom_type == 'Point' else areas
-            group.setdefault(key, (geometry.representative_point(), mark_properties(props, kind)))
+            key = osm_key(feature_id)
+            properties.setdefault(key, mark_properties(props, kind, key))
+            if geometry.geom_type == 'Point':
+                points.setdefault(key, geometry)
+            else:
+                pieces[key].append(make_valid(geometry))
         elif props.get('type') in DOCKS and geometry.geom_type != 'Point':
-            docks[key].append(make_valid(geometry))
-    return (land, list({**areas, **points}.values()),
-            [(unary_union(pieces), {'kind': 'dock', 'osm_id': key}) for key, pieces in docks.items()])
+            docks[osm_key(feature_id)].append(make_valid(geometry))
+    # Some areas also come with a point; that point wins. Any other area gets one inside `side`.
+    places = {key: unary_union(found).intersection(side).representative_point() for key, found in pieces.items()}
+    places.update(points)
+    marks = [(place, properties[key]) for key, place in places.items() if not place.is_empty and side.covers(place)]
+    docks = [(unary_union(found).intersection(side), {'kind': 'dock', 'osm_id': key}) for key, found in docks.items()]
+    return land, marks, [(geometry, props) for geometry, props in docks if not geometry.is_empty]
 
 
 def without_lakes(land):
@@ -216,11 +248,11 @@ def feature(geometry, props):
             'properties': {k: v for k, v in props.items() if v is not None}}
 
 
-def tile(stage, name, layers, config, credit):
+def tile(stage, name, layers, config, credits):
     archive = stage / f'{name}.pmtiles'
     args = ['tippecanoe', '-q', '-o', archive, '-Z', str(config['minzoom']), '-z', str(config['maxzoom']),
             '--no-feature-limit', '--no-tile-size-limit', '--no-tiny-polygon-reduction', '--drop-rate=1',
-            '--simplify-only-low-zooms', f"--name={config['label']}: {name}", f'--attribution={credit}']
+            '--simplify-only-low-zooms', f"--name={config['label']}: {name}", f'--attribution={attribution(credits)}']
     for layer, items in layers.items():
         path = stage / f'{layer}.geojson'
         path.write_text(json.dumps({'type': 'FeatureCollection', 'features': [feature(g, p) for g, p in items]}))
@@ -252,25 +284,24 @@ def run(config_path, dem, cache):
     with urllib.request.urlopen(urllib.request.Request(
             f'{SEAMAP}/tiles.json', headers={'User-Agent': 'ChartTiles-prototype/0.1'}), timeout=60) as response:
         release = json.load(response)['description']
-    land, marks, docks = read_seamap(config['bounds'], cache or stage / 'seamap')
+    land, marks, docks = read_seamap(config['bounds'], release_folder(cache or stage / 'seamap', release), side)
     land = without_lakes(set_precision(land, 1e-7)).intersection(side)
-    marks = [(g, p) for g, p in marks if side.covers(g)]
-    docks = [(g.intersection(side), p) for g, p in docks if g.intersects(side)]
     coast = land.boundary.difference(side.boundary.buffer(1e-5))
     _, areas, contours = read_depths(stage, dem, config, side)
-    depth_file = tile(stage, 'depths', {'depth_areas': areas, 'depth_contours': contours}, config, DEPTH_CREDIT)
+    depth_file = tile(stage, 'depths', {'depth_areas': areas, 'depth_contours': contours}, config, DEPTH_CREDITS)
     marks_file = tile(stage, 'marks', {'land': [(land, {'kind': 'land'})], 'coastline': [(coast, {'kind': 'coastline'})],
-                                       'docks': docks, 'marks': marks}, config, MARK_CREDIT)
+                                       'docks': docks, 'marks': marks}, config, MARK_CREDITS)
     manifest = {
         'region': config['name'], 'label': config['label'], 'official': False, 'limitations': LIMITATIONS,
         'bounds': config['bounds'], 'minzoom': config['minzoom'], 'maxzoom': config['maxzoom'],
         'built_at': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),
         'build_seconds': round(time.monotonic() - started, 1),
         'archives': {
-            'depths': {'licence': 'Open Government Licence – Canada', 'attribution': DEPTH_CREDIT,
+            'depths': {'licence': 'Open Government Licence – Canada', 'attribution': attribution(DEPTH_CREDITS), 'credits': DEPTH_CREDITS,
                        'datum': 'CHS Chart Datum (lowest low water, large tide)', 'levels_m': config['depth_levels'],
-                       'source': 'https://open.canada.ca/data/en/dataset/e6e11b99-f0cc-44f7-f5eb-3b995fb1637e'},
-            'marks': {'licence': 'ODbL 1.0', 'attribution': MARK_CREDIT, 'source': SEAMAP, 'release': release,
+                       'source': DEPTH_SOURCE},
+            'marks': {'licence': 'ODbL 1.0 (data); CC BY 4.0 (source tiles)', 'attribution': attribution(MARK_CREDITS),
+                      'credits': MARK_CREDITS, 'source': SEAMAP, 'release': release,
                       'checked_marks': verify_marks(marks_file, marks, config['maxzoom']),
                       'counts': dict(sorted(collections.Counter(p['kind'] for _, p in marks).items()))}}}
     TARGET.mkdir(parents=True, exist_ok=True)

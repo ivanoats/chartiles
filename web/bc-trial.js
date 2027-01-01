@@ -58,14 +58,18 @@ async function start() {
   map.addControl(new maplibregl.ScaleControl({unit: 'nautical'}), 'top-left');
   map.on('error', event => { $('#status').textContent = `Map error: ${event.error.message}`; });
   map.getCanvas().style.cursor = 'crosshair';
-  map.on('click', event => {
-    const near = [[event.point.x - 8, event.point.y - 8], [event.point.x + 8, event.point.y + 8]];
+  const inspect = point => {
+    const near = [[point.x - 8, point.y - 8], [point.x + 8, point.y + 8]];
     const marks = map.queryRenderedFeatures(near, {layers: ['marks']});
-    const land = map.queryRenderedFeatures(event.point, {layers: ['land']});
-    const water = land.length ? [] : map.queryRenderedFeatures(event.point, {layers: ['depth_areas']}).slice(0, 1);
+    const land = map.queryRenderedFeatures(point, {layers: ['land']});
+    const water = land.length ? [] : map.queryRenderedFeatures(point, {layers: ['depth_areas']}).slice(0, 1);
     const unique = [...new Map([...marks, ...water].map(f => [f.properties.osm_id ?? 'water', f.properties])).values()];
     $('#details').replaceChildren(...(unique.length ? unique.map(card) : [land.length ? 'Land' : 'Nothing here. Blank areas do not mean clear water.']));
-  });
+  };
+  map.on('click', event => inspect(event.point));
+  // Arrow keys move the map, so this reads it without a mouse.
+  $('#inspect-centre').addEventListener('click', () => inspect(map.project(map.getCenter())));
+  map.once('load', () => { $('#inspect-centre').disabled = false; });
   describePage(manifest, map);
   window.chartilesTrialMap = map;
 }
@@ -116,7 +120,11 @@ function describePage(manifest, map) {
   }
   $('#gaps').textContent = counts.rock ? manifest.limitations[1] + '.'
     : 'OpenStreetMap has no rocks mapped on the Canadian side of this area. These waters have many, so treat every blank area as unknown.';
-  $('#sources').textContent = Object.values(manifest.archives).map(a => a.attribution).join('. ') + '.';
+  for (const [text, url] of Object.values(manifest.archives).flatMap(a => a.credits)) {
+    const line = document.createElement('li'), link = document.createElement('a');
+    link.href = url; link.textContent = text;
+    line.append(link); $('#sources').append(line);
+  }
   const shown = {'Depth colours': ['depth_areas'], 'Depth contours': ['depth_contours'], 'Buoys, lights and hazards': ['marks'], Docks: ['docks']};
   for (const [name, ids] of Object.entries(shown)) {
     const label = document.createElement('label'), input = document.createElement('input');
