@@ -23,6 +23,8 @@ ROOT = Path(__file__).resolve().parents[1]
 CATALOG = 'https://www.charts.noaa.gov/ENCs/ENCProdCat.xml'
 ARCHIVE = 'chart.pmtiles'
 MANIFEST = 'manifest.json'
+# Metres. A shallower sounding from an excluded nation needs review, not removal.
+WITHHOLD_DEEPER_THAN = 50
 
 
 def config_file(path):
@@ -128,6 +130,35 @@ def apply_policy(grouped, cells, config):
     return clipped, record
 
 
+def foreign_waters(administrative, cell, nations):
+    """A cell's administration areas belonging to `nations`, as M_COVR no-coverage
+    (CATCOV 2), so the coverage policy and both audits stop at the boundary NOAA charts."""
+    return [{'type': 'Feature', 'geometry': area['geometry'],
+             'properties': {**normalize(area, cell, 'ADMARE')['properties'],
+                            'source_layer': 'M_COVR', 'CATCOV': 2}}
+            for area in administrative if area['properties'].get('NATION') in nations]
+
+
+def withhold_sources(grouped, nations):
+    """Remove what another nation's chart supplied on our side of the boundary.
+
+    Call after the policy has clipped to our side. Only deep soundings go without
+    a person deciding: losing a mark, a hazard or a shallow depth stops the build."""
+    kept, withheld = {}, []
+    for layer, features in grouped.items():
+        kept[layer] = []
+        for feature in features:
+            props = feature['properties']
+            if (props.get('SORIND') or '').split(',')[0] not in nations:
+                kept[layer].append(feature)
+                continue
+            if layer != 'SOUNDG' or props['depth_m'] < WITHHOLD_DEEPER_THAN:
+                raise ValueError(f"{props['feature_key']}: {props['SORIND']} source inside the boundary; review")
+            withheld.append({'feature_key': props['feature_key'], 'source': props['SORIND']})
+    unique = {item['feature_key']: item for item in withheld}
+    return kept, [unique[key] for key in sorted(unique)]
+
+
 def build_summary(manifest):
     summary = {'bytes': manifest['bytes'], 'seconds': manifest['build_seconds'], 'counts': manifest['counts']}
     reviews = manifest.get('coverage_policy', {}).get('edge_review')
@@ -159,6 +190,8 @@ def build_candidate(config_path, snapshot=None, catalog=None):
     started = time.monotonic()
     require_tools()
     config = json.loads(config_path.read_text())
+    if config.get('exclude_nations') and not config.get('coverage_policy'):
+        raise ValueError('exclude_nations needs coverage_policy, which clips at the boundary')
     work = ROOT / 'build'
     work.mkdir(exist_ok=True)
     stage = Path(tempfile.mkdtemp(prefix=config['name'] + '-', dir=work))
@@ -175,6 +208,9 @@ def build_candidate(config_path, snapshot=None, catalog=None):
     policy = None
     if config.get('coverage_policy'):
         grouped, policy = apply_policy(grouped, cells, config)
+        if config.get('exclude_nations'):
+            grouped, withheld = withhold_sources(grouped, config['exclude_nations'])
+            policy.update(excluded_nations=config['exclude_nations'], withheld=withheld)
         layer_counts = policy_layer_counts(grouped)
     else:
         layer_counts = {layer: len(features) for layer, features in grouped.items()}
@@ -237,6 +273,15 @@ def extract_cells(stage, cells, config, snapshot):
             features = read_layer(stage, name, source, layer, listing, config, env)
             grouped[layer].extend(normalize(f, name, layer) for f in features)
             counts[name][layer] = len(features)
+        if config.get('exclude_nations'):
+            administrative = read_layer(stage, name, source, 'ADMARE', listing, config, env)
+            foreign = foreign_waters(administrative, name, config['exclude_nations'])
+            grouped['M_COVR'].extend(foreign)
+            # The depth audit reads each cell's own footprint file.
+            footprint = stage / f'{name}-M_COVR.json'
+            collection = json.loads(footprint.read_text())
+            collection['features'].extend(foreign)
+            footprint.write_text(json.dumps(collection))
     return grouped, counts
 
 

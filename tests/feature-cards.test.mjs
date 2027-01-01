@@ -34,6 +34,14 @@ test('depth polygon remains an area range and missing endpoints are not zero', (
   assert.match(card.note, /not a sounding/);
   assert.equal(describeFeature({source_layer:'DEPARE', DRVAL1:null, DRVAL2:5}).summary,'Depth range incomplete');
 });
+test('dredged area card keeps the charted depth, name and shoaling caution', () => {
+  const card = describeFeature({source_layer: 'DRGARE', DRVAL1: 2.6, DRVAL2: null});
+  assert.equal(card.title, 'Dredged area');
+  assert.equal(card.summary, '2.6 m charted dredged depth');
+  assert.match(card.note, /not current water depth/);
+  assert.equal(describeFeature({source_layer: 'DRGARE', OBJNAM: 'Inner Reach', DRVAL1: null}).title, 'Inner Reach');
+  assert.equal(describeFeature({source_layer: 'DRGARE', DRVAL1: null}).summary, 'Dredged depth not recorded');
+});
 test('unique linked buoy name precedes light name, including duplicate tile copies', () => {
   const light = {...fixtures[0], properties: {...fixtures[0].properties, OBJNAM: 'Light-specific name'}};
   const buoy = fixtures[3];
