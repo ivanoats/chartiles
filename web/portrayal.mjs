@@ -134,11 +134,13 @@ const depthLegend = [[colors.drying, 'Dries'], ...colors.depths.map(([from, colo
   [color, colors.depths[i + 1] ? `${from}–${colors.depths[i + 1][0]} m` : `${from} m and deeper`]),
 [colors.land, 'Land'], [colors.noData, 'No depth recorded']];
 
-export function renderLegend(container) {
+/** `extra` holds more sections, each a title and its [mark element, text] rows. */
+export function renderLegend(container, extra = []) {
   const section = (title, rows) => {
     const heading = document.createElement('h3'), items = document.createElement('ul');
     heading.textContent = title;
     for (const [mark, text] of rows) {
+      mark.setAttribute('aria-hidden', 'true');
       const item = document.createElement('li');
       item.append(mark, text);
       items.append(item);
@@ -149,10 +151,12 @@ export function renderLegend(container) {
     const image = drawSymbol(symbolFor(id), 2), canvas = document.createElement('canvas');
     canvas.width = image.width; canvas.height = image.height;
     canvas.style.width = `${image.width / 2}px`;
+    // Lights leave room on every side for a flare; the list doesn't need all of it.
+    if (image.height > 90) canvas.style.margin = '-8px 0';
     canvas.getContext('2d').putImageData(image, 0, 0);
-    canvas.setAttribute('aria-hidden', 'true');
     return [canvas, text];
   }));
+  for (const [title, rows] of extra) if (rows.length) section(title, rows);
   section('Shallowest depth in the area', depthLegend.map(([color, text]) => {
     const swatch = document.createElement('span');
     swatch.className = 'swatch'; swatch.style.background = color;

@@ -31,18 +31,48 @@ const shapes = {
   'lane:caution': {path: 'M16 9 30 35H2ZM16 18V26M16 29.5V31.5'},
 };
 
+function drawShape(ctx, {path, dash = []}) {
+  ctx.lineJoin = 'round';
+  const outline = new Path2D(path);
+  ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(255, 255, 255, 0.7)'; ctx.stroke(outline);
+  ctx.setLineDash(dash);
+  ctx.lineWidth = 2.5; ctx.strokeStyle = laneColor; ctx.stroke(outline);
+}
+
 export function installLaneImages(map) {
   map.once('style.load', () => {
-    for (const [id, {path, dash = []}] of Object.entries(shapes)) {
+    for (const [id, shape] of Object.entries(shapes)) {
       const canvas = document.createElement('canvas');
       canvas.width = 32; canvas.height = 48;
       const ctx = canvas.getContext('2d');
-      ctx.lineJoin = 'round';
-      const outline = new Path2D(path);
-      ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(255, 255, 255, 0.7)'; ctx.stroke(outline);
-      ctx.setLineDash(dash);
-      ctx.lineWidth = 2.5; ctx.strokeStyle = laneColor; ctx.stroke(outline);
+      drawShape(ctx, shape);
       map.addImage(id, ctx.getImageData(0, 0, canvas.width, canvas.height), {pixelRatio: 2});
     }
   });
+}
+
+const legend = {
+  TSSLPT: 'One-way traffic lane', TWRTPT: 'Two-way route', RCTLPT: 'Recommended direction of traffic',
+  TSEZNE: 'Separation zone', TSSBND: 'Edge of a traffic scheme', PRCARE: 'Precautionary area',
+};
+
+/** Legend entries for the lane data a chart release has. */
+export const laneLegend = counts => Object.entries(legend).filter(([id]) => counts[id] > 0);
+
+/** The mark for one legend entry, with its tint, at two pixels per CSS pixel. */
+export function drawLaneMark(id) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 72; canvas.height = 52;
+  const ctx = canvas.getContext('2d'), shape = shapes[arrows[id] || marks[id]];
+  if (fills[id]) {
+    ctx.globalAlpha = fills[id]; ctx.fillStyle = laneColor; ctx.fillRect(0, 2, canvas.width, canvas.height - 4);
+    ctx.globalAlpha = 1;
+  }
+  if (shape) { ctx.translate(20, 2); drawShape(ctx, shape); }
+  if (id === 'TSSBND') {
+    ctx.setLineDash([15, 7.5]); ctx.lineWidth = 2.5; ctx.strokeStyle = laneColor;
+    ctx.beginPath(); ctx.moveTo(0, 26); ctx.lineTo(72, 26); ctx.stroke();
+  }
+  canvas.style.width = '36px';
+  return canvas;
 }

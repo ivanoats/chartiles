@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {validateStyleMin} from '@maplibre/maplibre-gl-style-spec';
-import {trafficLaneLayers} from '../web/traffic-lanes.mjs';
+import {laneLegend, trafficLaneLayers} from '../web/traffic-lanes.mjs';
 import {cardOrder, describeFeature} from '../web/feature-cards.mjs';
 
 const names = ['TSSLPT', 'TSEZNE', 'TSSBND', 'PRCARE', 'TWRTPT', 'RCTLPT'];
@@ -16,6 +16,10 @@ test('the lane layers form a valid style and draw every lane layer', () => {
   const style = {version: 8, sources: {enc: {type: 'vector', url: 'pmtiles://x'}}, layers};
   assert.deepEqual(validateStyleMin(style), []);
   assert.deepEqual(new Set(layers.map(layer => layer['source-layer'])), new Set(names));
+});
+test('the legend explains every lane layer the map draws, and only those', () => {
+  assert.deepEqual(new Set(laneLegend(counts).map(([id]) => id)), new Set(names));
+  assert.deepEqual(laneLegend({TSSLPT: 3, PRCARE: 0}).map(([id]) => id), ['TSSLPT']);
 });
 test('the border releases carry every lane layer the map draws', () => {
   for (const name of ['cape-flattery-to-border', 'puget-sound-to-border']) {
