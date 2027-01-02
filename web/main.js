@@ -7,7 +7,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import './style.css';
 import {installCoverage} from './coverage.js';
 import {chartLayers, colors, detailZoom, installImages, renderLegend} from './portrayal.mjs';
-import {trafficLaneLayers, installLaneImages} from './traffic-lanes.mjs';
+import {drawLaneMark, installLaneImages, laneLegend, trafficLaneLayers} from './traffic-lanes.mjs';
 
 maplibregl.setWorkerUrl(workerUrl);
 const status = document.querySelector('#status');
@@ -124,7 +124,7 @@ async function start() {
     });
     label.append(input, ` ${name} (${count})${detailZoom[name] ? ' · z' + detailZoom[name] + '+' : ''}`); document.querySelector('#layers').append(label);
   }
-  renderLegend(document.querySelector('#legend'));
+  renderLegend(document.querySelector('#legend'), [['Shipping lanes', laneLegend(manifest.counts).map(([id, text]) => [drawLaneMark(id), text])]]);
   const zoomHint = document.querySelector('#zoom-hint');
   const updateZoomHint = () => { zoomHint.textContent = `Zoom ${map.getZoom().toFixed(1)} · aids z11+ · hazards z12+ · depths z14+. Where depths crowd, the shallowest shows; zoom in for the rest.`; };
   map.on('zoomend', updateZoomHint);

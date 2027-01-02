@@ -24,6 +24,7 @@ Arrows use NOAA's charted direction (`ORIENT`). Arrows and warning triangles app
 zoom 9, to keep the zoomed-out chart clear; the tints show at every zoom. Clicking a
 lane shows its direction and NOAA's note. The style is in
 [`web/traffic-lanes.mjs`](../web/traffic-lanes.mjs). It is simplified, not S-52.
+The map legend explains the lane symbols when the release has lane data.
 
 ## At the Canadian boundary
 
